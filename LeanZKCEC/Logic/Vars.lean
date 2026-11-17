@@ -22,7 +22,7 @@ theorem mem_vars {c : Clause} {v : Variable} :
 
 theorem vars_mem_vars {c : Clause} {l : Literal} (h : l ∈ c) :
   l.var ∈ c.vars :=
-  mem_vars.2 ⟨l, h, rfl⟩
+  mem_vars.mpr ⟨l, h, rfl⟩
 
 @[simp]
 theorem vars_empty : Clause.vars ∅ = ∅ := by
@@ -65,7 +65,7 @@ theorem mem_vars {Φ : CNF} {v : Variable} :
 theorem clause_vars_subset {Φ : CNF} {c : Clause} (h : c ∈ Φ) :
   c.vars ⊆ Φ.vars := by
   intro v hv
-  exact mem_vars.2 ⟨c, h, hv⟩
+  exact mem_vars.mpr ⟨c, h, hv⟩
 
 @[simp]
 theorem vars_empty : CNF.vars ∅ = ∅ := by
@@ -127,8 +127,8 @@ theorem sat_union_glue {σ τ : Assignment} {Φ Ψ : CNF}
   Sat (Assignment.glue σ τ Φ.vars) (Φ ∪ Ψ) := by
   rw [sat_union]
   constructor
-  · exact (sat_congr Assignment.glue_eqOn_left).2 h₁
-  · exact (sat_congr (Assignment.glue_eqOn_right h)).2 h₂
+  · exact (sat_congr Assignment.glue_eqOn_left).mpr h₁
+  · exact (sat_congr (Assignment.glue_eqOn_right h)).mpr h₂
 
 theorem satisfiable_union_of_agree {Φ Ψ : CNF} {σ τ : Assignment}
   (h₁ : Sat σ Φ) (h₂ : Sat τ Ψ) (h : Set.EqOn σ τ (Φ.vars ∩ Ψ.vars)) :
@@ -213,7 +213,7 @@ theorem hit_trueLiterals {ω : Assignment} {Φ : CNF} {V : VarSet}
   refine ⟨l, hl, ?_⟩
   apply mem_trueLiterals
   · apply hV
-    apply CNF.mem_vars.2
+    apply CNF.mem_vars.mpr
     exact ⟨c, hc, Clause.vars_mem_vars hl⟩
   · exact h_l_eval
 

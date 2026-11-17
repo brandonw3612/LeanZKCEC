@@ -77,7 +77,7 @@ def Refutation (init : List Clause) (steps : List Step) : Prop :=
 
 theorem mem_of_getElem?_eq_some {l : List Clause} {n : ℕ} {c : Clause}
   (h : l[n]? = some c) : c ∈ l :=
-  List.mem_iff_getElem?.2 ⟨n, h⟩
+  List.mem_iff_getElem?.mpr ⟨n, h⟩
 
 theorem ValidFrom.derivable {Φ : CNF} {steps : List Step} :
   ∀ {known : List Clause}, ValidFrom known steps → (∀ {c}, c ∈ known → Derivable Φ c) →
@@ -112,7 +112,7 @@ theorem Refutation.unsat {init : List Clause} {steps : List Step}
   rw [← h_res]
   apply ValidFrom.derivable h_vf
   · intro c hc
-    exact Derivable.input (List.mem_toFinset.2 hc)
+    exact Derivable.input (List.mem_toFinset.mpr hc)
   · simp_all
 
 end LeanZKCEC

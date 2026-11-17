@@ -275,7 +275,7 @@ theorem WellFormed.outputs_of_consistent {C : Circuit} {ω : Assignment}
   unfold eval
   rw [List.map_inj_left]
   intro v hv
-  rw [hC.consistent_eq_run hω (hC.2 hv)]
+  rw [hC.consistent_eq_run hω (hC.right hv)]
 
 theorem WellFormed.run_congr {C : Circuit} {σ τ : Assignment} {v : Variable}
   (hC : C.WellFormed) (h_eq : ∀ {v}, v ∈ C.inputs → σ v = τ v)
