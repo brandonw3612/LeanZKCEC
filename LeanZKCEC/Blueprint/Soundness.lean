@@ -143,6 +143,13 @@ theorem sound_tseitin {impl : Circuit}
       ← hω_out]
   rfl
 
+theorem checks_tseitin {spec impl : Circuit}
+  (hC : Miter.Compatible spec impl) (h_eq : spec.Equiv impl) :
+  Checks (Miter.Interface.ofCircuits spec impl) (tseitin impl) where
+  unsat := Miter.unsat_of_equiv hC h_eq
+  sat := tseitin_satisfiable hC.impl_wellformed
+  isolated := hC.isolated
+
 end Blueprint
 
 end LeanZKCEC
