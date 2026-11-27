@@ -6,74 +6,6 @@ namespace Blueprint
 
 namespace Counterexample
 
-def allBools : ℕ → List (List Bool)
-  | 0 => [[]]
-  | n + 1 => (allBools n).flatMap fun bs => [false :: bs, true :: bs]
-
-def assign (vs : VarList) (bs : List Bool) : Assignment :=
-  fun v => (List.lookup v (vs.zip bs)).getD false
-
-def bruteSat (Φ : CNF) (vs : VarList) : Bool :=
-  (allBools vs.length).any fun bs => decide (Φ.Sat (assign vs bs))
-
-def findModel (Φ : CNF) (vs : VarList) : Option (List Bool) :=
-  (allBools vs.length).find? fun bs => decide (Φ.Sat (assign vs bs))
-
-def extendsTo (Φ : CNF) (fixed : Assignment) (S free : VarList) : Bool :=
-  (allBools free.length).any fun bs =>
-    decide (Φ.Sat (fun v => if v ∈ S then fixed v else assign free bs v))
-
-def bitStr (b : Bool) : String := if b then "1" else "0"
-
-def litStr (l : Literal) : String :=
-  if l.pos then s!"x{l.var}" else s!"¬x{l.var}"
-
-def varList (S : VarSet) : VarList :=
-  (List.range (S.sup id + 1)).filter fun v => decide (v ∈ S)
-
-def clauseLits (c : Clause) : LitList :=
-  (varList c.vars).flatMap fun v =>
-    [⟨v, true⟩, ⟨v, false⟩].filter fun l => decide (l ∈ c)
-
-def clauseStr (c : Clause) : String :=
-  if c = ∅ then "⊥"
-  else "(" ++ " v ".intercalate ((clauseLits c).map litStr) ++ ")"
-
-def decodeClause (n k : ℕ) : Clause :=
-  ((List.range n).flatMap fun v =>
-    (if k.testBit (2 * v) then [(⟨v, true⟩ : Literal)] else []) ++
-    (if k.testBit (2 * v + 1) then [(⟨v, false⟩ : Literal)] else [])).toFinset
-
-def clauses (Φ : CNF) : List Clause :=
-  let n := Φ.vars.sup id + 1
-  ((List.range (2 ^ (2 * n))).map
-    (decodeClause n)).filter fun c => decide (c ∈ Φ)
-
-def models (Φ : CNF) : List Assignment :=
-  let vs := varList Φ.vars
-  let f := fun bs => decide (Φ.Sat (assign vs bs))
-  ((allBools vs.length).filter f).map (assign vs)
-
-
-def asgStr (vs : VarList) (ω : Assignment) : String :=
-  " ".intercalate (vs.map fun v => s!"x{v}={bitStr (ω v)}")
-
-def printCNF (name : String) (Φ : CNF) : IO Unit := do
-  let cs := clauses Φ
-  IO.println s!"{name}: {cs.length} clauses with variables: {varList Φ.vars}"
-  for c in cs do
-    IO.println s!"  {clauseStr c}"
-
-def printModels (name : String) (Φ : CNF) : IO Unit := do
-  let ms := models Φ
-  IO.print s!"{name}: {ms.length} models, "
-  if ms.length > 0 then
-    IO.println s!"SAT!"
-  else
-    IO.println "UNSAT!"
-  for ω in ms do
-    IO.println s!"  {asgStr (varList Φ.vars) ω}"
-
 -- x2 = x0 ∧ x1
 def spec : Circuit := {
   inputs := [0, 1],
@@ -90,62 +22,98 @@ def impl : Circuit := {
 
 def I : Miter.Interface := Miter.Interface.ofCircuits spec impl
 
-#eval I
-
 def Φsec : CNF := tseitin impl ∪ {{⟨0, true⟩}}
 
-#eval do
-  printCNF "(tseitin spec)" (tseitin spec)
-  printCNF "outClause" {I.outClause}
-  printCNF "Φio" I.Φio
-  printCNF "Φpub" I.Φpub
-  printCNF "(tseitin impl)" (tseitin impl)
-  printCNF "Φsec" Φsec
+theorem spec_wellformed : spec.WellFormed := by
+  simp [Circuit.WellFormed, spec, GatesWellFormed, Gate.args, Circuit.IsWire]
 
-#eval do
-  printModels "(tseitin spec)" (tseitin spec)
-  printModels "Φpub" I.Φpub
-  IO.println "\nhonest:"
-  printModels "(tseitin impl)" (tseitin impl)
-  printModels "Φpub ∪ (tseitin impl)" (I.Φpub ∪ tseitin impl)
-  IO.println "\nmalicious:"
-  printModels "Φsec" Φsec
-  printModels "Φpub ∪ Φsec" (I.Φpub ∪ Φsec)
+theorem impl_wellformed : impl.WellFormed := by
+  simp [Circuit.WellFormed, impl, GatesWellFormed, Gate.args, Circuit.IsWire]
 
-def table : List (Bool × Bool × List Bool × List Bool × Bool) :=
-  (allBools 2).map fun bs =>
-    let ω := assign [0, 1] bs
-    (ω 0, ω 1, spec.eval ω, impl.eval ω, extendsTo Φsec ω [0, 1] [3])
+theorem I_wellformed : I.WellFormed where
+  spec_wellformed := spec_wellformed
+  outputs_len := rfl
+  outputs_fresh := by
+    simp [I, impl, spec, Circuit.IsWire]
 
-#eval do
-  IO.println "x0 x1 | spec | impl | Φsec Sat?"
-  IO.println table
+theorem not_equiv : ¬ spec.Equiv impl := by
+  simp [Circuit.Equiv, spec, impl, Circuit.eval, Circuit.run, runGates, Gate.eval]
+  let ω : Assignment := fun v => decide (v = 1)
+  exact ⟨ω, by simp [ω]⟩
 
--- P2
-#guard bruteSat (I.Φpub ∪ Φsec) [0, 1, 2, 3, 4] = false
+theorem sat_Φsec_x0 {ω : Assignment} (hω : Φsec.Sat ω) : ω 0 = true := by
+  simp [CNF.Sat, Φsec, tseitin, Literal.eval, impl, tseitinGates, Clause.Sat, Tseitin.gateClauses] at hω
+  simp [hω]
 
--- P3
-#guard bruteSat Φsec [0, 1, 3] = true
+theorem Φsec_unsat : (I.Φpub ∪ Φsec).Unsatisfiable := by
+  simp [CNF.Unsatisfiable, CNF.Satisfiable, CNF.Sat,
+        I, spec, impl, Miter.Interface.ofCircuits,
+        Miter.Interface.Φpub, Miter.Interface.outClause,
+        Miter.Interface.base, Miter.Interface.knownVars,
+        Miter.Interface.Φio, Miter.Interface.ioGates,
+        Clause.Sat, Literal.eval,
+        outLiterals, Circuit.wires,
+        tseitin, tseitinGates, Tseitin.gateClauses, diffGates, freshVar,
+        Φsec]
+  aesop
 
--- P4
-#guard Φsec.vars ∩ I.Φpub.vars ⊆ I.ioVars
-
--- If we're being honest...
-#guard bruteSat (I.Φpub ∪ tseitin impl) [0, 1, 2, 3, 4] = true
-
-theorem Φsec_not_total : ¬Total I Φsec := by
-  unfold Total
+theorem Φsec_sat : Φsec.Satisfiable := by
+  simp [CNF.Satisfiable, CNF.Sat, Φsec, Literal.eval,
+        tseitin, tseitinGates, Tseitin.gateClauses, impl,
+        Clause.Sat]
+  use fun _ => true
   simp
-  let ω := assign [0, 1] [false, true]
-  use ω
-  simp_all [Φsec, ω, tseitin, tseitinGates, CNF.ProjSat, impl, Literal.eval,
-            CNF.Sat, Clause.Sat, Tseitin.gateClauses, I, spec, Set.EqOn,
-            assign]
 
-theorem Φimpl_total : Total I (tseitin impl) := by
-  apply Blueprint.total_tseitin
-  · simp [Circuit.WellFormed, impl, GatesWellFormed, Gate.args, Circuit.IsWire]
-  · simp [impl, I, spec]
+theorem Φsec_isolated : Φsec.vars ∩ I.Φpub.vars ⊆ I.ioVars := by
+  intro v hv
+  simp [Φsec, tseitin, tseitinGates, Tseitin.gateClauses, impl] at hv
+  simp [I, Miter.Interface.ioVars, spec, impl]
+  tauto
+
+theorem Φsec_checks : Checks I Φsec where
+  unsat := Φsec_unsat
+  sat := Φsec_sat
+  isolated := Φsec_isolated
+
+theorem honest_isolated : (tseitin impl).vars ∩ I.Φpub.vars ⊆ I.ioVars := by
+  intro v hv
+  simp [tseitin, tseitinGates, Tseitin.gateClauses, impl] at hv
+  simp [I, Miter.Interface.ioVars, spec, impl]
+  tauto
+
+theorem honest_sat : (I.Φpub ∪ tseitin impl).Satisfiable := by
+  simp [CNF.Satisfiable, CNF.Sat,
+        I, spec, impl, Miter.Interface.ofCircuits,
+        Miter.Interface.Φpub, Miter.Interface.outClause,
+        Miter.Interface.base, Miter.Interface.knownVars,
+        Miter.Interface.Φio, Miter.Interface.ioGates,
+        Clause.Sat, Literal.eval,
+        outLiterals, Circuit.wires,
+        tseitin, tseitinGates, Tseitin.gateClauses, diffGates, freshVar]
+  use fun v => decide (v = 1 ∨ v = 3 ∨ v = 4)
+  simp
+
+theorem Φsec_not_total : ¬ Total I Φsec := by
+  simp [Total, CNF.ProjSat, CNF.Sat, Clause.Sat, Literal.eval, Set.EqOn,
+        I, spec, impl, Φsec, tseitin, tseitinGates, Tseitin.gateClauses]
+  use fun v => decide (v = 1)
+  simp
+  aesop
+
+theorem Φimpl_total : Total I (tseitin impl) :=
+  total_tseitin impl_wellformed rfl
+
+theorem Φsec_not_implements : ¬ Implements I Φsec := by
+  simp [Implements, CNF.ProjSat, CNF.Sat, Clause.Sat, Literal.eval, Set.EqOn,
+        I, Miter.Interface.ioVars, spec, impl, Circuit.eval, Circuit.run, runGates, Gate.eval,
+        Φsec, tseitin, tseitinGates, Tseitin.gateClauses]
+  use fun v => decide (v = 1)
+  simp
+  aesop
+
+theorem checks_not_sufficient :
+  ∃ I Φsec, I.WellFormed ∧ Checks I Φsec ∧ ¬ Implements I Φsec :=
+  ⟨I, Φsec, I_wellformed, Φsec_checks, Φsec_not_implements⟩
 
 end Counterexample
 
