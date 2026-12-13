@@ -146,13 +146,13 @@ theorem consistent_iff_disjoint_neg {W : LitSet} :
 
 theorem isCoprime_neg_iff_consistent {S : LitSet} {W : LitSet}
   (h_inj : Set.InjOn enc (S : Set Literal))
-  (hW : W ⊆ S) (hW_neg : ∀ l ∈ W, l.neg ∈ S) :
+  (hW : W ⊆ S) (hW_neg : ∀ {l}, l ∈ W → l.neg ∈ S) :
   IsCoprime (clausePoly enc W) (clausePoly enc (W.image Literal.neg)) ↔ W.Consistent := by
   have h_img : W.image Literal.neg ⊆ S := by
     intro l hl
     rw [Finset.mem_image] at hl
     obtain ⟨l', hl', rfl⟩ := hl
-    exact hW_neg l' hl'
+    exact hW_neg hl'
   rw [clausePoly_isCoprime_iff_disjoint h_inj hW h_img, ← consistent_iff_disjoint_neg]
 
 theorem PolySatCheck.satisfiable {S : LitSet} {W : LitSet} {Φ : CNF}
