@@ -101,48 +101,21 @@ theorem zkcecBaseline_complete
   rw [h_eq_pred]
   exact hw2_prob
 
-theorem zkcecBaseline_sound_checks
-  {P : Params F} {tr : ZKCECBaselineTranscript F}
-  (h_not_checks : ¬ Blueprint.Checks P.I tr.secClauses.toFinset) :
-  prob (ZKCECBaselineVerify P tr) ≤ (P.degBound : ℚ) / (Fintype.card F : ℚ) := by
-  by_cases h_dom : ∀ {c}, c ∈ tr.secClauses → c ⊆ P.litDomain
-  · by_cases h_unsat : (P.I.Φpub ∪ tr.secClauses.toFinset).Unsatisfiable
-    · by_cases h_sat : CNF.Satisfiable tr.secClauses.toFinset
-      · have h_not_iso :
-            ¬ (CNF.vars tr.secClauses.toFinset ∩ P.I.Φpub.vars ⊆ P.I.ioVars) := by
-          intro h_iso
-          exact h_not_checks ⟨h_unsat, h_sat, h_iso⟩
-        have h_mono :
-            prob (ZKCECBaselineVerify P tr) ≤ prob (P4Verify P tr.secClauses tr.p4) := by
-          apply prob_mono
-          intro χ hχ
-          exact hχ.2.2.2
-        exact h_mono.trans (p4_sound h_not_iso)
-      · have h_mono :
-            prob (ZKCECBaselineVerify P tr) ≤
-            prob (P3BaselineVerify P tr.secClauses tr.p3) := by
-          apply prob_mono
-          intro χ hχ
-          exact hχ.2.2.1
-        exact h_mono.trans (p3Baseline_sound h_dom h_sat)
-    · have h_sat_all : CNF.Satisfiable (P.I.Φpub ∪ tr.secClauses.toFinset) :=
-        not_not.mp h_unsat
-      have h_mono :
-          prob (ZKCECBaselineVerify P tr) ≤ prob (P2Verify P tr.secClauses tr.p2) := by
-        apply prob_mono
-        intro χ hχ
-        exact hχ.2.1
-      exact h_mono.trans (p2_sound h_dom h_sat_all)
-  · apply prob_le_div_of_false
-    intro χ hχ
-    exact h_dom hχ.1
-
 theorem checks_of_zkcecBaseline_prob_gt
   {P : Params F} {tr : ZKCECBaselineTranscript F}
   (h_prob : (P.degBound : ℚ) / (Fintype.card F : ℚ) < prob (ZKCECBaselineVerify P tr)) :
   Blueprint.Checks P.I tr.secClauses.toFinset := by
-  by_contra h_not
-  exact not_lt_of_ge (zkcecBaseline_sound_checks h_not) h_prob
+  obtain ⟨_, h_dom, _⟩ := exists_of_prob_gt h_prob
+  constructor
+  · exact unsat_of_p2_prob_gt h_dom (prob_gt_mono h_prob fun χ hχ => hχ.2.1)
+  · exact satisfiable_of_p3Baseline_prob_gt h_dom (prob_gt_mono h_prob fun χ hχ => hχ.2.2.1)
+  · exact isolated_of_p4_prob_gt (prob_gt_mono h_prob fun χ hχ => hχ.2.2.2)
+
+theorem zkcecBaseline_sound_checks
+  {P : Params F} {tr : ZKCECBaselineTranscript F}
+  (h_not_checks : ¬ Blueprint.Checks P.I tr.secClauses.toFinset) :
+  prob (ZKCECBaselineVerify P tr) ≤ (P.degBound : ℚ) / (Fintype.card F : ℚ) :=
+  le_of_not_gt fun h_prob => h_not_checks (checks_of_zkcecBaseline_prob_gt h_prob)
 
 theorem zkcecBaseline_partial_sound
   {P : Params F} {tr : ZKCECBaselineTranscript F} {ω : Assignment}

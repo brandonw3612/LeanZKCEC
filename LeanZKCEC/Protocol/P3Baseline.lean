@@ -92,54 +92,11 @@ private theorem exists_forall₂_of_forall {α β : Type*} {R : α → β → Pr
     use y :: ys
     simp [hy, hys]
 
-private theorem forall₂_getElem {α β : Type*} {R : α → β → Prop}
-  {xs : List α} {ys : List β} (h : List.Forall₂ R xs ys) :
-  ∀ {i : ℕ}, (hx : i < xs.length) → (hy : i < ys.length) → R xs[i] ys[i] := by
-  induction h with
-  | nil =>
-    intro i hx _
-    simp at hx
-  | cons hr _ ih =>
-    intro i hx hy
-    cases i with
-    | zero => exact hr
-    | succ i => exact ih (Nat.lt_of_succ_lt_succ hx) (Nat.lt_of_succ_lt_succ hy)
-
 omit [Fintype F] in
 private theorem consistent_of_isCoprime_neg {enc : Literal → F} {W : LitSet}
   (h_cop : IsCoprime (clausePoly enc W) (clausePoly enc (W.image Literal.neg))) :
-  W.Consistent := by
-  intro l hl hneg
-  obtain ⟨u, v, huv⟩ := h_cop
-  have h_ev := congrArg (Polynomial.eval (enc l.neg)) huv
-  have h_w0 : (clausePoly enc W).eval (enc l.neg) = 0 :=
-    clausePoly_eval_mem hneg
-  have h_neg0 : (clausePoly enc (W.image Literal.neg)).eval (enc l.neg) = 0 :=
-    clausePoly_eval_mem (Finset.mem_image_of_mem Literal.neg hl)
-  simp only [eval_add, eval_mul, eval_one, h_w0, h_neg0, mul_zero, add_zero] at h_ev
-  exact zero_ne_one h_ev
-
-private theorem prob_polyHitEval_of_not_valid
-  {enc : Literal → F} {c : Clause} {l : Literal} {q : Polynomial F} {d : ℕ}
-  (h_not : ¬ PolyHitWith enc c l q)
-  (hd_c : c.card ≤ d) (hd_q : q.natDegree + 1 ≤ d) :
-  prob (fun χ : F => (clausePoly enc c).eval χ = (litPoly enc l).eval χ * q.eval χ) ≤
-    (d : ℚ) / (Fintype.card F : ℚ) := by
-  have h_ne : clausePoly enc c ≠ litPoly enc l * q := h_not
-  have h_deg_lhs : (clausePoly enc c).natDegree ≤ d := by
-    rw [clausePoly_natDegree]
-    exact hd_c
-  have h_deg_rhs : (litPoly enc l * q).natDegree ≤ d := by
-    have h1 := natDegree_mul_le (p := litPoly enc l) (q := q)
-    rw [litPoly_natDegree] at h1
-    omega
-  have h_mono :
-    prob (fun χ : F => (clausePoly enc c).eval χ = (litPoly enc l).eval χ * q.eval χ) ≤
-    prob (fun χ : F => (clausePoly enc c).eval χ = (litPoly enc l * q).eval χ) := by
-    apply prob_mono
-    intro χ hχ
-    simpa [eval_mul] using hχ
-  exact h_mono.trans (prob_eval_eq_le_of_deg h_ne h_deg_lhs h_deg_rhs)
+  W.Consistent :=
+  consistent_iff_disjoint_neg.mpr (disjoint_of_isCoprime_clausePoly h_cop)
 
 theorem exists_p3BaselineWitness_of_sat
   (P : Params F) (secClauses : List Clause)
@@ -220,87 +177,40 @@ theorem p3Baseline_complete
   intro χ
   exact hwit
 
-theorem p3Baseline_sound
-  {P : Params F} {secClauses : List Clause} {wit : P3BaselineWitness F}
-  (h_dom : ∀ {c}, c ∈ secClauses → c ⊆ P.litDomain)
-  (h_unsat : ¬ CNF.Satisfiable secClauses.toFinset) :
-  prob (P3BaselineVerify P secClauses wit) ≤ (P.degBound : ℚ) / (Fintype.card F : ℚ) := by
-  by_cases h_deg : P3BaselineDegOK P secClauses wit
-  · obtain ⟨h_cons_deg, h_hits_deg⟩ := h_deg
-    by_cases h_cons : wit.W.Consistent
-    · have h_not_all_hit : ¬ ∀ c ∈ secClauses.toFinset, ∃ l, l ∈ c ∧ l ∈ wit.W := by
-        intro h_all
-        exact h_unsat (CNF.satisfiable_of_hitting h_cons (fun hc => h_all _ hc))
-      push Not at h_not_all_hit
-      obtain ⟨c, hc_fin, h_no_hit⟩ := h_not_all_hit
-      have hc_mem : c ∈ secClauses := List.mem_toFinset.mp hc_fin
-      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hc_mem
-      have h_len : secClauses.length = wit.hits.length := h_hits_deg.length_eq
-      have hi_h : i < wit.hits.length := by
-        rw [h_len] at hi
-        exact hi
-      let h : P3BaselineHitWitness F := wit.hits[i]
-      have h_hit_deg_i : P3BaselineHitDegOK P wit.W secClauses[i] h :=
-        forall₂_getElem h_hits_deg hi hi_h
-      obtain ⟨hl_dom, hc_deg, hqC_deg, hW_deg, hqW_deg⟩ := h_hit_deg_i
-      by_cases h_hitC : PolyHitWith P.enc secClauses[i] h.lit h.qClause
-      · have h_l_in_c : h.lit ∈ secClauses[i] :=
-          mem_of_clausePoly_eval_eq_zero P.enc_injOn (h_dom hc_mem) hl_dom h_hitC.eval_eq_zero
-        have h_not_hitW : ¬ PolyHitWith P.enc wit.W h.lit h.qWitness := by
-          intro h_hitW
-          have h_l_in_W : h.lit ∈ wit.W :=
-            mem_of_clausePoly_eval_eq_zero P.enc_injOn h_cons_deg.left hl_dom h_hitW.eval_eq_zero
-          exact h_no_hit h.lit h_l_in_c h_l_in_W
-        have h_mono :
-          prob (P3BaselineVerify P secClauses wit) ≤
-          prob (fun χ : F =>
-            (clausePoly P.enc wit.W).eval χ =
-              (litPoly P.enc h.lit).eval χ * h.qWitness.eval χ) := by
-          apply prob_mono
-          intro χ hχ
-          exact (forall₂_getElem hχ.right.right hi hi_h).right
-        exact h_mono.trans (prob_polyHitEval_of_not_valid h_not_hitW hW_deg hqW_deg)
-      · have h_mono :
-          prob (P3BaselineVerify P secClauses wit) ≤
-          prob (fun χ : F =>
-            (clausePoly P.enc secClauses[i]).eval χ =
-              (litPoly P.enc h.lit).eval χ * h.qClause.eval χ) := by
-          apply prob_mono
-          intro χ hχ
-          exact (forall₂_getElem hχ.right.right hi hi_h).left
-        exact h_mono.trans (prob_polyHitEval_of_not_valid h_hitC hc_deg hqC_deg)
-    · have h_not_cop :
-        ¬ IsCoprime (clausePoly P.enc wit.W) (clausePoly P.enc (wit.W.image Literal.neg)) := by
-        intro h_cop
-        exact h_cons (consistent_of_isCoprime_neg h_cop)
-      have h_du : wit.uCons.natDegree + (clausePoly P.enc wit.W).natDegree ≤ P.degBound := by
-        rw [clausePoly_natDegree]
-        exact h_cons_deg.right.left
-      have h_dv :
-        wit.vCons.natDegree + (clausePoly P.enc (wit.W.image Literal.neg)).natDegree ≤
-          P.degBound := by
-        rw [clausePoly_natDegree]
-        exact h_cons_deg.right.right
-      have h_mono :
-        prob (P3BaselineVerify P secClauses wit) ≤
-        prob (fun χ : F =>
-          BezoutEval (clausePoly P.enc wit.W)
-            (clausePoly P.enc (wit.W.image Literal.neg)) wit.uCons wit.vCons χ) := by
-        apply prob_mono
-        intro χ hχ
-        exact hχ.right.left
-      exact h_mono.trans (prob_bezoutEval_of_not_coprime h_not_cop h_du h_dv)
-  · apply prob_le_div_of_false
-    intro χ hχ
-    exact h_deg hχ.left
-
 theorem satisfiable_of_p3Baseline_prob_gt
   {P : Params F} {secClauses : List Clause} {wit : P3BaselineWitness F}
   (h_dom : ∀ {c}, c ∈ secClauses → c ⊆ P.litDomain)
   (h_prob : (P.degBound : ℚ) / (Fintype.card F : ℚ) < prob (P3BaselineVerify P secClauses wit)) :
   CNF.Satisfiable secClauses.toFinset := by
-  by_contra h_unsat
-  exact not_lt_of_ge (p3Baseline_sound h_dom h_unsat) h_prob
+  obtain ⟨_, ⟨⟨hW_dom, hd_u, hd_v⟩, h_hits_deg⟩, _⟩ := exists_of_prob_gt h_prob
+  have h_cons : wit.W.Consistent := by
+    apply consistent_of_isCoprime_neg (enc := P.enc)
+    apply isCoprime_of_prob_gt h_prob (u := wit.uCons) (v := wit.vCons)
+    · rw [clausePoly_natDegree]
+      exact hd_u
+    · rw [clausePoly_natDegree]
+      exact hd_v
+    · exact fun χ hχ => hχ.right.left
+  apply CNF.satisfiable_of_hitting h_cons
+  intro c hc
+  have hc_mem : c ∈ secClauses := List.mem_toFinset.mp hc
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hc_mem
+  have hi_h : i < wit.hits.length := h_hits_deg.length_eq ▸ hi
+  obtain ⟨hl_dom, hc_deg, hqC_deg, hW_deg, hqW_deg⟩ := h_hits_deg.get hi hi_h
+  have h_hitC := polyHitWith_of_prob_gt h_prob hc_deg hqC_deg
+    fun χ hχ => (hχ.right.right.get hi hi_h).left
+  have h_hitW := polyHitWith_of_prob_gt h_prob hW_deg hqW_deg
+    fun χ hχ => (hχ.right.right.get hi hi_h).right
+  exact ⟨_,
+    mem_of_clausePoly_eval_eq_zero P.enc_injOn (h_dom hc_mem) hl_dom h_hitC.eval_eq_zero,
+    mem_of_clausePoly_eval_eq_zero P.enc_injOn hW_dom hl_dom h_hitW.eval_eq_zero⟩
+
+theorem p3Baseline_sound
+  {P : Params F} {secClauses : List Clause} {wit : P3BaselineWitness F}
+  (h_dom : ∀ {c}, c ∈ secClauses → c ⊆ P.litDomain)
+  (h_unsat : ¬ CNF.Satisfiable secClauses.toFinset) :
+  prob (P3BaselineVerify P secClauses wit) ≤ (P.degBound : ℚ) / (Fintype.card F : ℚ) :=
+  le_of_not_gt fun h_prob => h_unsat (satisfiable_of_p3Baseline_prob_gt h_dom h_prob)
 
 end P3Baseline
 

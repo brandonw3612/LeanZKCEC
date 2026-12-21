@@ -107,44 +107,23 @@ theorem zkcecEnhanced_complete
   rw [h_eq_pred]
   exact hw2_prob
 
-theorem zkcecEnhanced_sound_checks_and_total
-  {P : Params F} {tr : ZKCECEnhancedTranscript F}
-  (h_bad : ¬ (Blueprint.Checks P.I tr.secClauses.toFinset ∧
-              Blueprint.Total P.I tr.secClauses.toFinset)) :
-  prob (ZKCECEnhancedVerify P tr) ≤ (P.degBound : ℚ) / (Fintype.card F : ℚ) := by
-  by_cases h_dom : ∀ {c}, c ∈ tr.secClauses → c ⊆ P.litDomain
-  · by_cases h_unsat : (P.I.Φpub ∪ tr.secClauses.toFinset).Unsatisfiable
-    · have h_not_p3 :
-          ¬ (Blueprint.Total P.I tr.secClauses.toFinset ∧
-             CNF.vars tr.secClauses.toFinset ∩ P.I.Φpub.vars ⊆ P.I.ioVars) := by
-        rintro ⟨h_total, h_iso⟩
-        exact h_bad ⟨⟨h_unsat, Blueprint.satisfiable_of_total h_total, h_iso⟩, h_total⟩
-      have h_mono :
-          prob (ZKCECEnhancedVerify P tr) ≤
-          prob (P3EnhancedVerify P tr.secClauses tr.p3) := by
-        apply prob_mono
-        intro χ hχ
-        exact hχ.2.2
-      exact h_mono.trans (p3Enhanced_sound h_dom h_not_p3)
-    · have h_sat_all : CNF.Satisfiable (P.I.Φpub ∪ tr.secClauses.toFinset) :=
-        not_not.mp h_unsat
-      have h_mono :
-          prob (ZKCECEnhancedVerify P tr) ≤ prob (P2Verify P tr.secClauses tr.p2) := by
-        apply prob_mono
-        intro χ hχ
-        exact hχ.2.1
-      exact h_mono.trans (p2_sound h_dom h_sat_all)
-  · apply prob_le_div_of_false
-    intro χ hχ
-    exact h_dom hχ.1
-
 theorem checks_and_total_of_zkcecEnhanced_prob_gt
   {P : Params F} {tr : ZKCECEnhancedTranscript F}
   (h_prob : (P.degBound : ℚ) / (Fintype.card F : ℚ) < prob (ZKCECEnhancedVerify P tr)) :
   Blueprint.Checks P.I tr.secClauses.toFinset ∧
   Blueprint.Total P.I tr.secClauses.toFinset := by
-  by_contra h_bad
-  exact not_lt_of_ge (zkcecEnhanced_sound_checks_and_total h_bad) h_prob
+  obtain ⟨_, h_dom, _⟩ := exists_of_prob_gt h_prob
+  have h_unsat := unsat_of_p2_prob_gt h_dom (prob_gt_mono h_prob fun χ hχ => hχ.2.1)
+  obtain ⟨h_total, h_iso⟩ :=
+    total_and_isolated_of_p3Enhanced_prob_gt h_dom (prob_gt_mono h_prob fun χ hχ => hχ.2.2)
+  exact ⟨⟨h_unsat, Blueprint.satisfiable_of_total h_total, h_iso⟩, h_total⟩
+
+theorem zkcecEnhanced_sound_checks_and_total
+  {P : Params F} {tr : ZKCECEnhancedTranscript F}
+  (h_bad : ¬ (Blueprint.Checks P.I tr.secClauses.toFinset ∧
+              Blueprint.Total P.I tr.secClauses.toFinset)) :
+  prob (ZKCECEnhancedVerify P tr) ≤ (P.degBound : ℚ) / (Fintype.card F : ℚ) :=
+  le_of_not_gt fun h_prob => h_bad (checks_and_total_of_zkcecEnhanced_prob_gt h_prob)
 
 theorem zkcecEnhanced_sound
   {P : Params F} {tr : ZKCECEnhancedTranscript F}

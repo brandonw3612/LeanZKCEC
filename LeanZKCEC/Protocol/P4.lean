@@ -89,19 +89,6 @@ private theorem exists_forall₂_of_forall {α β : Type*} {R : α → β → Pr
     use y :: ys
     simp [hy, hys]
 
-private theorem forall₂_getElem {α β : Type*} {R : α → β → Prop}
-  {xs : List α} {ys : List β} (h : List.Forall₂ R xs ys) :
-  ∀ (i : ℕ) (hx : i < xs.length) (hy : i < ys.length), R xs[i] ys[i] := by
-  induction h with
-  | nil =>
-    intro i hx _
-    simp at hx
-  | cons hr _ ih =>
-    intro i hx hy
-    cases i with
-    | zero => exact hr
-    | succ i => exact ih i (Nat.lt_of_succ_lt_succ hx) (Nat.lt_of_succ_lt_succ hy)
-
 theorem exists_p4Witness_of_isolated
   (P : Params F) (secClauses : List Clause)
   (h_dom : ∀ {c}, c ∈ secClauses → c ⊆ P.litDomain)
@@ -164,49 +151,28 @@ theorem p4_complete
   intro χ
   exact hwit
 
-theorem p4_sound
-  {P : Params F} {secClauses : List Clause} {wit : P4Witness F}
-  (h_not_iso : ¬ (CNF.vars secClauses.toFinset ∩ P.I.Φpub.vars ⊆ P.I.ioVars)) :
-  prob (P4Verify P secClauses wit) ≤ (P.degBound : ℚ) / (Fintype.card F : ℚ) := by
-  by_cases h_deg : P4DegOK P secClauses wit
-  · have h_not_cop_all : ¬ PolyIsolatedCoprime P.enc secClauses.toFinset P.forbidVars := by
-      intro h_cop
-      exact h_not_iso h_cop.isolated
-    unfold PolyIsolatedCoprime at h_not_cop_all
-    push Not at h_not_cop_all
-    obtain ⟨c, hc_fin, h_not_cop⟩ := h_not_cop_all
-    have hc_mem : c ∈ secClauses := List.mem_toFinset.mp hc_fin
-    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hc_mem
-    have h_len : secClauses.length = wit.clauses.length := h_deg.length_eq
-    have hi_w : i < wit.clauses.length := by
-      rw [h_len] at hi
-      exact hi
-    let w : P4ClauseWitness F := wit.clauses[i]
-    have h_deg_i : P4ClauseDegOK P secClauses[i] w := forall₂_getElem h_deg i hi hi_w
-    have h_du : w.u.natDegree + (clausePoly P.enc secClauses[i]).natDegree ≤
-         P.degBound := by
-      rw [clausePoly_natDegree]
-      exact h_deg_i.left
-    have h_dv : w.v.natDegree + P.forbidPoly.natDegree ≤ P.degBound := by
-      rw [P.forbidPoly_natDegree]
-      exact h_deg_i.right
-    have h_mono :
-      prob (P4Verify P secClauses wit) ≤
-      prob (fun χ : F => BezoutEval (clausePoly P.enc secClauses[i]) P.forbidPoly w.u w.v χ) := by
-      apply prob_mono
-      intro χ hχ
-      exact forall₂_getElem hχ.right i hi hi_w
-    exact h_mono.trans (prob_bezoutEval_of_not_coprime h_not_cop h_du h_dv)
-  · apply prob_le_div_of_false
-    intro χ hχ
-    exact h_deg hχ.left
-
 theorem isolated_of_p4_prob_gt
   {P : Params F} {secClauses : List Clause} {wit : P4Witness F}
   (h_prob : (P.degBound : ℚ) / (Fintype.card F : ℚ) < prob (P4Verify P secClauses wit)) :
   CNF.vars secClauses.toFinset ∩ P.I.Φpub.vars ⊆ P.I.ioVars := by
-  by_contra h_not
-  exact not_lt_of_ge (p4_sound h_not) h_prob
+  obtain ⟨_, h_deg, _⟩ := exists_of_prob_gt h_prob
+  apply PolyIsolatedCoprime.isolated (enc := P.enc)
+  intro c hc
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp (List.mem_toFinset.mp hc)
+  have hi_w : i < wit.clauses.length := h_deg.length_eq ▸ hi
+  obtain ⟨hd_u, hd_v⟩ := h_deg.get hi hi_w
+  apply isCoprime_of_prob_gt h_prob (u := wit.clauses[i].u) (v := wit.clauses[i].v)
+  · rw [clausePoly_natDegree]
+    exact hd_u
+  · rw [clausePoly_natDegree]
+    exact hd_v
+  · exact fun χ hχ => hχ.right.get hi hi_w
+
+theorem p4_sound
+  {P : Params F} {secClauses : List Clause} {wit : P4Witness F}
+  (h_not_iso : ¬ (CNF.vars secClauses.toFinset ∩ P.I.Φpub.vars ⊆ P.I.ioVars)) :
+  prob (P4Verify P secClauses wit) ≤ (P.degBound : ℚ) / (Fintype.card F : ℚ) :=
+  le_of_not_gt fun h_prob => h_not_iso (isolated_of_p4_prob_gt h_prob)
 
 end P4
 

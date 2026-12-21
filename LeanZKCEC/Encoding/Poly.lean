@@ -300,20 +300,22 @@ theorem clausePoly_dvd_mul_litPoly_iff {S : LitSet} {c r : Clause} {p : Literal}
   · exact subset_insert_of_clausePoly_dvd_mul_litPoly hinj hc hr hp
   · exact clausePoly_dvd_mul_litPoly_of_subset
 
+theorem disjoint_of_isCoprime_clausePoly {c₁ c₂ : Clause}
+  (h_cop : IsCoprime (clausePoly enc c₁) (clausePoly enc c₂)) :
+  Disjoint c₁ c₂ := by
+  rw [Finset.disjoint_left]
+  intro l hl₁ hl₂
+  have hunit : IsUnit (litPoly enc l) :=
+    h_cop.isUnit_of_dvd' (litPoly_dvd_clausePoly hl₁) (litPoly_dvd_clausePoly hl₂)
+  have hdeg := natDegree_eq_zero_of_isUnit hunit
+  rw [litPoly_natDegree] at hdeg
+  exact one_ne_zero hdeg
+
 theorem clausePoly_isCoprime_iff_disjoint {S : LitSet} {c₁ c₂ : Clause}
   (hinj : Set.InjOn enc (S : Set Literal)) (h₁ : c₁ ⊆ S) (h₂ : c₂ ⊆ S) :
   IsCoprime (clausePoly enc c₁) (clausePoly enc c₂) ↔ Disjoint c₁ c₂ := by
   constructor
-  · intro hcop
-    rw [Finset.disjoint_left]
-    intro l hl₁ hl₂
-    have hunit : IsUnit (litPoly enc l) := by
-      apply hcop.isUnit_of_dvd'
-      · exact litPoly_dvd_clausePoly hl₁
-      · exact litPoly_dvd_clausePoly hl₂
-    have hdeg := natDegree_eq_zero_of_isUnit hunit
-    rw [litPoly_natDegree] at hdeg
-    exact one_ne_zero hdeg
+  · exact disjoint_of_isCoprime_clausePoly
   · intro hdisj
     unfold clausePoly
     refine IsCoprime.prod_left fun l₁ hl₁ => ?_

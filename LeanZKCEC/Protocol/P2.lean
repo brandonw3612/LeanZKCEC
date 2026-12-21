@@ -70,20 +70,6 @@ def P2Eval (P : Params F) (secClauses : List Clause) (wit : P2Witness F) (χ : F
 def P2Verify (P : Params F) (secClauses : List Clause) (wit : P2Witness F) (χ : F) : Prop :=
   P2DegOK P secClauses wit ∧ P2Eval P secClauses wit χ
 
-private theorem exists_append_of_getLast?_eq_some {α : Type*} {xs : List α} {x : α}
-  (h : xs.getLast? = some x) :
-  ∃ pre : List α, xs = pre ++ [x] := by
-  have hne : xs ≠ [] := by
-    intro h_nil
-    rw [h_nil] at h
-    simp at h
-  use xs.dropLast
-  have h_last : xs.getLast hne = x := by
-    rw [List.getLast?_eq_some_getLast hne] at h
-    exact Option.some.inj h
-  rw [← h_last]
-  exact (List.dropLast_append_getLast hne).symm
-
 private theorem stepsIn_of_p2StepsDegOK {P : Params F} :
   ∀ {known : List Clause} {steps : List (PolyStep F)},
     P2StepsDegOK P known steps → StepsIn P.litDomain steps
@@ -292,102 +278,55 @@ theorem p2_complete
       · simp at h_tail
   exact p2_complete_of_polyRefutation h_in h_psteps_deg h_pref
 
-private theorem prob_p2StepsEval_of_not_valid
-  {P : Params F} :
+private theorem polyValidFrom_of_prob_gt {P : Params F} {p : F → Prop}
+  (h_prob : (P.degBound : ℚ) / (Fintype.card F : ℚ) < prob p) :
   ∀ {known : List Clause} {steps : List (PolyStep F)},
     P2StepsDegOK P known steps →
-    ¬ PolyValidFrom P.enc known steps →
-    prob (P2StepsEval P known steps) ≤ (P.degBound : ℚ) / (Fintype.card F : ℚ)
-  | _, [], _, h_not => False.elim (h_not trivial)
-  | known, s :: ss, h_deg, h_not => by
-    obtain ⟨h_s_deg, h_ss_deg⟩ := h_deg
-    by_cases h_s_val : PolyStepValid P.enc known s
-    · have h_ss_not : ¬ PolyValidFrom P.enc (known ++ [s.resolvent]) ss := by
-        intro h_ss_val
-        exact h_not ⟨h_s_val, h_ss_val⟩
-      have h_mono :
-          prob (P2StepsEval P known (s :: ss)) ≤
-          prob (P2StepsEval P (known ++ [s.resolvent]) ss) := by
-        apply prob_mono
-        intro χ hχ
-        exact hχ.right
-      exact h_mono.trans (prob_p2StepsEval_of_not_valid h_ss_deg h_ss_not)
-    · obtain ⟨_, _, _, hd_res, c, c', hc, hc', hd_l, hd_r⟩ := h_s_deg
-      have h_not_res :
-          ¬ PolyResStepWith P.enc c c' s.resolvent s.pivot s.qLeft s.qRight := by
-        intro h_res
-        exact h_s_val ⟨c, c', hc, hc', h_res⟩
-      have h_mono :
-          prob (P2StepsEval P known (s :: ss)) ≤
-          prob (fun χ : F =>
-            PolyResStepEval P.enc c c' s.resolvent s.pivot s.qLeft s.qRight χ) := by
-        apply prob_mono
-        intro χ hχ
-        obtain ⟨c₁, c₁', hc₁, hc₁', h_eval⟩ := hχ.left
-        rw [hc] at hc₁
-        rw [hc'] at hc₁'
-        have h1 : c = c₁ := Option.some.inj hc₁
-        have h2 : c' = c₁' := Option.some.inj hc₁'
-        rw [h1, h2]
-        exact h_eval
-      exact h_mono.trans (prob_polyResStepEval_of_not_valid h_not_res hd_l hd_r hd_res)
-
-theorem p2_sound
-  {P : Params F} {secClauses : List Clause} {wit : P2Witness F}
-  (h_dom : ∀ {c}, c ∈ secClauses → c ⊆ P.litDomain)
-  (h_sat : CNF.Satisfiable (P.I.Φpub ∪ secClauses.toFinset)) :
-  prob (P2Verify P secClauses wit) ≤ (P.degBound : ℚ) / (Fintype.card F : ℚ) := by
-  by_cases h_deg : P2DegOK P secClauses wit
-  · obtain ⟨h_steps_deg, h_last_deg⟩ := h_deg
-    have h_steps_in : StepsIn P.litDomain wit.steps := stepsIn_of_p2StepsDegOK h_steps_deg
-    have h_init_dom : ∀ c ∈ P2Init P secClauses, c ⊆ P.litDomain := P2Init_in_domain h_dom
-    have h_not_ref : ¬ PolyRefutation P.enc (P2Init P secClauses) wit.steps := by
-      intro h_ref
-      have h_unsat : CNF.Unsatisfiable (P2Init P secClauses).toFinset :=
-        h_ref.unsat P.enc_injOn h_init_dom h_steps_in
-      rw [P2Init_toFinset] at h_unsat
-      exact h_unsat h_sat
-    by_cases h_vf : PolyValidFrom P.enc (P2Init P secClauses) wit.steps
-    · obtain ⟨s, h_last, hs_deg⟩ := h_last_deg
-      obtain ⟨pre, h_eq⟩ := exists_append_of_getLast?_eq_some h_last
-      have h_ne_one : clausePoly P.enc s.resolvent ≠ (1 : Polynomial F) := by
-        intro h_one
-        exact h_not_ref ⟨h_vf, pre, s, h_eq, h_one⟩
-      have h_d1 : (clausePoly P.enc s.resolvent).natDegree ≤ P.degBound := by
-        rw [clausePoly_natDegree]
-        exact hs_deg
-      have h_d2 : (1 : Polynomial F).natDegree ≤ P.degBound := by
-        simp
-      have h_mono :
-          prob (P2Verify P secClauses wit) ≤
-          prob (fun χ : F =>
-            (clausePoly P.enc s.resolvent).eval χ = (1 : Polynomial F).eval χ) := by
-        apply prob_mono
-        intro χ hχ
-        obtain ⟨s', h_last', h_ev⟩ := hχ.right.right
-        rw [h_last] at h_last'
-        have hs_eq : s = s' := Option.some.inj h_last'
-        rw [hs_eq]
-        simpa [eval_one] using h_ev
-      exact h_mono.trans (prob_eval_eq_le_of_deg h_ne_one h_d1 h_d2)
-    · have h_mono :
-          prob (P2Verify P secClauses wit) ≤
-          prob (P2StepsEval P (P2Init P secClauses) wit.steps) := by
-        apply prob_mono
-        intro χ hχ
-        exact hχ.right.left
-      exact h_mono.trans (prob_p2StepsEval_of_not_valid h_steps_deg h_vf)
-  · apply prob_le_div_of_false
-    intro χ hχ
-    exact h_deg hχ.left
+    (∀ χ, p χ → P2StepsEval P known steps χ) →
+    PolyValidFrom P.enc known steps
+  | _, [], _, _ => trivial
+  | known, s :: ss, h_deg, h_eval => by
+    obtain ⟨⟨_, _, _, hd_res, c, c', hc, hc', hd_l, hd_r⟩, h_ss_deg⟩ := h_deg
+    constructor
+    · refine ⟨c, c', hc, hc', ?_⟩
+      by_contra h_not
+      apply not_lt_of_ge (prob_polyResStepEval_of_not_valid h_not hd_l hd_r hd_res)
+      apply prob_gt_mono h_prob
+      intro χ hχ
+      obtain ⟨c₁, c₁', hc₁, hc₁', h_step⟩ := (h_eval χ hχ).left
+      cases hc.symm.trans hc₁
+      cases hc'.symm.trans hc₁'
+      exact h_step
+    · exact polyValidFrom_of_prob_gt h_prob h_ss_deg fun χ hχ => (h_eval χ hχ).right
 
 theorem unsat_of_p2_prob_gt
   {P : Params F} {secClauses : List Clause} {wit : P2Witness F}
   (h_dom : ∀ {c}, c ∈ secClauses → c ⊆ P.litDomain)
   (h_prob : (P.degBound : ℚ) / (Fintype.card F : ℚ) < prob (P2Verify P secClauses wit)) :
   CNF.Unsatisfiable (P.I.Φpub ∪ secClauses.toFinset) := by
-  by_contra h_not_unsat
-  exact not_lt_of_ge (p2_sound h_dom (not_not.mp h_not_unsat)) h_prob
+  obtain ⟨_, ⟨h_steps_deg, s, h_last, hs_deg⟩, _⟩ := exists_of_prob_gt h_prob
+  have h_vf : PolyValidFrom P.enc (P2Init P secClauses) wit.steps :=
+    polyValidFrom_of_prob_gt h_prob h_steps_deg fun χ hχ => hχ.right.left
+  have h_one : clausePoly P.enc s.resolvent = 1 := by
+    apply eq_of_prob_gt h_prob
+    · rw [clausePoly_natDegree]
+      exact hs_deg
+    · simp
+    · intro χ hχ
+      obtain ⟨s', h_last', h_ev⟩ := hχ.right.right
+      cases h_last.symm.trans h_last'
+      simpa using h_ev
+  obtain ⟨pre, h_eq⟩ := List.getLast?_eq_some_iff.mp h_last
+  rw [← P2Init_toFinset]
+  exact PolyRefutation.unsat P.enc_injOn (P2Init_in_domain h_dom)
+    (stepsIn_of_p2StepsDegOK h_steps_deg) ⟨h_vf, pre, s, h_eq, h_one⟩
+
+theorem p2_sound
+  {P : Params F} {secClauses : List Clause} {wit : P2Witness F}
+  (h_dom : ∀ {c}, c ∈ secClauses → c ⊆ P.litDomain)
+  (h_sat : CNF.Satisfiable (P.I.Φpub ∪ secClauses.toFinset)) :
+  prob (P2Verify P secClauses wit) ≤ (P.degBound : ℚ) / (Fintype.card F : ℚ) :=
+  le_of_not_gt fun h_prob => unsat_of_p2_prob_gt h_dom h_prob h_sat
 
 end P2
 

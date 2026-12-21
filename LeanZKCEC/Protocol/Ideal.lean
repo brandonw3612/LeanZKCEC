@@ -186,6 +186,59 @@ theorem exists_bezout_natDegree_le {P Q : Polynomial F}
 
 end BezoutCheck
 
+/-!
+Soundness is proved by extraction: if a check that implies `P(χ) = Q(χ)` accepts with
+probability above `d / |F|`, then `P = Q` already holds as polynomials.
+-/
+
+section Extraction
+
+theorem exists_of_prob_gt {F : Type*} [Fintype F] {p : F → Prop} {d : ℕ}
+  (h_prob : (d : ℚ) / (Fintype.card F : ℚ) < prob p) :
+  ∃ χ, p χ := by
+  by_contra h_none
+  push Not at h_none
+  exact not_lt_of_ge (prob_le_div_of_false h_none) h_prob
+
+theorem prob_gt_mono {F : Type*} [Fintype F] {p q : F → Prop} {ε : ℚ}
+  (h_prob : ε < prob p) (h_imp : ∀ χ, p χ → q χ) :
+  ε < prob q :=
+  h_prob.trans_le (prob_mono h_imp)
+
+variable {F : Type*} [Field F] [Fintype F] {p : F → Prop} {d : ℕ}
+
+theorem eq_of_prob_gt {P Q : Polynomial F}
+  (h_prob : (d : ℚ) / (Fintype.card F : ℚ) < prob p)
+  (hP : P.natDegree ≤ d) (hQ : Q.natDegree ≤ d)
+  (h_imp : ∀ χ, p χ → P.eval χ = Q.eval χ) :
+  P = Q := by
+  by_contra h_ne
+  exact not_lt_of_ge (prob_eval_eq_le_of_deg h_ne hP hQ) (prob_gt_mono h_prob h_imp)
+
+theorem isCoprime_of_prob_gt {P Q u v : Polynomial F}
+  (h_prob : (d : ℚ) / (Fintype.card F : ℚ) < prob p)
+  (hd_u : u.natDegree + P.natDegree ≤ d) (hd_v : v.natDegree + Q.natDegree ≤ d)
+  (h_imp : ∀ χ, p χ → BezoutEval P Q u v χ) :
+  IsCoprime P Q := by
+  by_contra h_not
+  exact not_lt_of_ge (prob_bezoutEval_of_not_coprime h_not hd_u hd_v)
+    (prob_gt_mono h_prob h_imp)
+
+theorem polyHitWith_of_prob_gt {enc : Literal → F} {c : Clause} {l : Literal} {q : Polynomial F}
+  (h_prob : (d : ℚ) / (Fintype.card F : ℚ) < prob p)
+  (hd_c : c.card ≤ d) (hd_q : q.natDegree + 1 ≤ d)
+  (h_imp : ∀ χ, p χ → (clausePoly enc c).eval χ = (litPoly enc l).eval χ * q.eval χ) :
+  PolyHitWith enc c l q := by
+  apply eq_of_prob_gt h_prob
+  · rw [clausePoly_natDegree]
+    exact hd_c
+  · have h_deg := natDegree_mul_le (p := litPoly enc l) (q := q)
+    rw [litPoly_natDegree] at h_deg
+    omega
+  · simpa [eval_mul] using h_imp
+
+end Extraction
+
 end Protocol
 
 end LeanZKCEC
