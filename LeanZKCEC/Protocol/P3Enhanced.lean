@@ -202,23 +202,6 @@ def P3EnhancedVerify (P : Params F) (secClauses : List Clause)
     (wit : P3EnhancedWitness F) (χ : F) : Prop :=
   P3EnhancedDegOK P secClauses wit ∧ P3EnhancedEval P secClauses wit χ
 
-private theorem exists_forall₂_of_forall {α β : Type*} {R : α → β → Prop} :
-  ∀ {xs : List α}, (∀ {x}, x ∈ xs → ∃ y, R x y) → ∃ ys : List β, List.Forall₂ R xs ys
-  | [], _ => ⟨[], List.Forall₂.nil⟩
-  | x :: xs, h => by
-    have h_y : ∃ y, R x y := by
-      apply h
-      simp
-    obtain ⟨y, hy⟩ := h_y
-    have h_ys : ∃ ys : List β, List.Forall₂ R xs ys := by
-      apply exists_forall₂_of_forall
-      intro x' hx'
-      apply h
-      simp [hx']
-    obtain ⟨ys, hys⟩ := h_ys
-    use y :: ys
-    simp [hy, hys]
-
 private theorem exists_dagWitness_of_wf
   {P : Params F} :
   ∀ {gl : List TTGate} {V : VarSet},
@@ -301,6 +284,14 @@ private theorem exists_dagWitness_of_wf
       · exact hqs.imp fun _ _ h => h.right
       · exact h_fresh_wit.eval
 
+theorem _root_.LeanZKCEC.TTGatesWellFormed.ttTseitinGatesList_in_domain
+  {gates : List TTGate} {V : VarSet} {S : LitSet}
+  (h_wf : TTGatesWellFormed V gates) (h_dom : varLits (V ∪ ttGateOutputs gates) ⊆ S) :
+  ∀ {c}, c ∈ ttTseitinGatesList gates → c ⊆ S := by
+  intro c hc
+  exact (cnf_clause_subset_varLits h_wf.vars_ttTseitinGates_subset c
+    (List.mem_toFinset.mpr hc)).trans h_dom
+
 theorem exists_p3EnhancedWitness_of_wf
   {P : Params F} {gates : List TTGate}
   (h_wf : TTGatesWellFormed P.I.spec.inputs.toFinset gates)
@@ -333,10 +324,7 @@ theorem exists_p3EnhancedWitness_of_wf
     unfold P3EnhancedBindDegOK
     rw [h_gates_eq, List.forall₂_same]
     intro c hc
-    have hc_fin : c ∈ ttTseitinGates gates := List.mem_toFinset.mpr hc
-    have hc_dom : c ⊆ P.litDomain := by
-      apply (clause_subset_varLits ?_).trans h_dom
-      exact (CNF.clause_vars_subset hc_fin).trans h_wf.vars_ttTseitinGates_subset
+    have hc_dom : c ⊆ P.litDomain := h_wf.ttTseitinGatesList_in_domain h_dom hc
     unfold ttTseitinGatesList at hc
     rw [List.mem_flatMap] at hc
     obtain ⟨g, hg, hc_g⟩ := hc

@@ -57,6 +57,23 @@ theorem trueLiterals_subset_varLits {ω : Assignment} {V : VarSet} :
   rw [mem_varLits]
   exact hv
 
+theorem card_varLits {V : VarSet} :
+  (varLits V).card = 2 * V.card := by
+  unfold varLits
+  rw [Finset.card_biUnion]
+  · have h_each : ∀ v ∈ V,
+                    Finset.card (α := Literal) {⟨v, true⟩, ⟨v, false⟩} = 2 := by simp
+    rw [Finset.sum_congr rfl h_each, Finset.sum_const, smul_eq_mul, mul_comm]
+  · intro v₁ _ v₂ _ hne
+    dsimp only [Function.onFun]
+    rw [Finset.disjoint_left]
+    intro l hl₁ hl₂
+    simp only [Finset.mem_insert, Finset.mem_singleton] at hl₁ hl₂
+    rcases hl₁ with rfl | rfl <;>
+    rcases hl₂ with h | h <;>
+    cases h <;>
+    exact hne rfl
+
 section PolyChecks
 
 variable {F : Type*} [Field F] {enc : Literal → F}
@@ -221,21 +238,6 @@ theorem PolyIsolatedCoprime.isolated {Φsec Φpub : CNF} {VIO : VarSet}
   Φsec.vars ∩ Φpub.vars ⊆ VIO :=
   h.toPolyIsolated.isolated
 
-theorem polyIsolated_of_isolated {S : LitSet} {Φsec Φpub : CNF} {VIO : VarSet}
-  (h_inj : Set.InjOn enc (S : Set Literal))
-  (h_sec : ∀ c ∈ Φsec, c ⊆ S)
-  (h_forbid : varLits (Φpub.vars \ VIO) ⊆ S)
-  (h_iso : Φsec.vars ∩ Φpub.vars ⊆ VIO) :
-  PolyIsolated enc Φsec (Φpub.vars \ VIO) := by
-  intro c hc l hl
-  rw [clausePoly_eval_ne_zero_iff h_inj (h_sec c hc) (h_forbid hl)]
-  intro hlc
-  rw [mem_varLits, Finset.mem_sdiff] at hl
-  obtain ⟨hp, h_vio⟩ := hl
-  have hv_sec : l.var ∈ Φsec.vars :=
-    CNF.mem_vars.mpr ⟨c, hc, Clause.vars_mem_vars hlc⟩
-  exact h_vio (h_iso (Finset.mem_inter.mpr ⟨hv_sec, hp⟩))
-
 theorem polyIsolatedCoprime_of_isolated {S : LitSet} {Φsec Φpub : CNF} {VIO : VarSet}
   (h_inj : Set.InjOn enc (S : Set Literal))
   (h_sec : ∀ c ∈ Φsec, c ⊆ S)
@@ -250,6 +252,14 @@ theorem polyIsolatedCoprime_of_isolated {S : LitSet} {Φsec Φpub : CNF} {VIO : 
   have hv_sec : l.var ∈ Φsec.vars :=
     CNF.mem_vars.mpr ⟨c, hc, Clause.vars_mem_vars hlc⟩
   exact h_vio (h_iso (Finset.mem_inter.mpr ⟨hv_sec, hp⟩))
+
+theorem polyIsolated_of_isolated {S : LitSet} {Φsec Φpub : CNF} {VIO : VarSet}
+  (h_inj : Set.InjOn enc (S : Set Literal))
+  (h_sec : ∀ c ∈ Φsec, c ⊆ S)
+  (h_forbid : varLits (Φpub.vars \ VIO) ⊆ S)
+  (h_iso : Φsec.vars ∩ Φpub.vars ⊆ VIO) :
+  PolyIsolated enc Φsec (Φpub.vars \ VIO) :=
+  (polyIsolatedCoprime_of_isolated h_inj h_sec h_forbid h_iso).toPolyIsolated
 
 theorem polyIsolated_iff_isolated {S : LitSet} {Φsec Φpub : CNF} {VIO : VarSet}
   (h_inj : Set.InjOn enc (S : Set Literal))

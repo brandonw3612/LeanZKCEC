@@ -189,60 +189,33 @@ private theorem exists_pivot_in_domain {S : LitSet} {c c' r : Clause}
         hc_r.trans (Finset.subset_insert l₀ r),
         hc'_r.trans (Finset.subset_insert l₀.neg r)⟩
 
-omit [Fintype F] in
-private theorem exists_polyValidFrom_in_domain {S : LitSet} {enc : Literal → F}
-  (h_neg : ∀ {l}, l ∈ S → l.neg ∈ S) (h_ne : S.Nonempty) :
-  ∀ {steps : List Step} {known : List Clause},
-    (∀ c ∈ known, c ⊆ S) →
-    (∀ {s}, s ∈ steps → s.resolvent ⊆ S) →
-    ValidFrom known steps →
-    ∃ psteps : List (PolyStep F),
-      psteps.map PolyStep.toStep = steps ∧
-      StepsIn S psteps ∧
-      PolyValidFrom enc known psteps
-  | [], _, _, _, _ => ⟨[], rfl, fun _ hs => by simp at hs, trivial⟩
-  | s :: ss, known, h_known, h_res_in, h_vf => by
-    obtain ⟨h_step, h_rest⟩ := h_vf
-    obtain ⟨c, c', hc, hc', h_res⟩ := h_step
-    have hc_S : c ⊆ S := h_known c (mem_of_getElem?_eq_some hc)
-    have hc'_S : c' ⊆ S := h_known c' (mem_of_getElem?_eq_some hc')
-    obtain ⟨p, hp_S, hp_neg_S, h_sub, h_sub'⟩ :=
-      exists_pivot_in_domain hc_S hc'_S h_neg h_ne h_res
-    let ps : PolyStep F := ⟨
-      s.left, s.right, s.resolvent, p,
-      cofactorPoly enc c s.resolvent p,
-      cofactorPoly enc c' s.resolvent p.neg
-    ⟩
-    have hs_S : s.resolvent ⊆ S := h_res_in (List.mem_cons_self ..)
-    have h_known' : ∀ c ∈ known ++ [s.resolvent], c ⊆ S := by
-      intro c₀ hc₀
-      rw [List.mem_append] at hc₀
-      rcases hc₀ with hc₀ | hc₀
-      · exact h_known c₀ hc₀
-      · rw [List.mem_singleton] at hc₀
-        rw [hc₀]
-        exact hs_S
-    have h_rest_S : ∀ {s'}, s' ∈ ss → s'.resolvent ⊆ S :=
-      fun hs' => h_res_in (List.mem_cons_of_mem s hs')
-    obtain ⟨pss, h_map_rest, h_in_rest, h_vf_rest⟩ :=
-      exists_polyValidFrom_in_domain (enc := enc) h_neg h_ne h_known' h_rest_S h_rest
-    use ps :: pss
-    constructor
-    · simp [ps, PolyStep.toStep, h_map_rest]
-    · constructor
-      · intro s' hs'
-        rw [List.mem_cons] at hs'
-        rcases hs' with rfl | hs'
-        · exact ⟨hs_S, hp_S, hp_neg_S⟩
-        · exact h_in_rest s' hs'
-      · constructor
-        · use c, c'
-          constructor
-          · exact hc
-          · constructor
-            · exact hc'
-            · exact polyResStepWith_of_subset h_sub h_sub'
-        · exact h_vf_rest
+theorem exists_polyRefutation_in_domain
+  {P : Params F} {secClauses : List Clause} {steps : List Step}
+  (h_dom : ∀ {c}, c ∈ secClauses → c ⊆ P.litDomain)
+  (h_neg : ∀ {l}, l ∈ P.litDomain → l.neg ∈ P.litDomain)
+  (h_ne : P.litDomain.Nonempty)
+  (h_steps_dom : ∀ {s}, s ∈ steps → s.resolvent ⊆ P.litDomain)
+  (h_steps_deg : ∀ {s}, s ∈ steps → s.resolvent.card + 1 ≤ P.degBound)
+  (h_ref : Refutation (P2Init P secClauses) steps) :
+  ∃ psteps : List (PolyStep F),
+    StepsIn P.litDomain psteps ∧
+    (∀ {s}, s ∈ psteps → s.resolvent.card + 1 ≤ P.degBound) ∧
+    PolyRefutation P.enc (P2Init P secClauses) psteps := by
+  obtain ⟨psteps, h_map, h_in, h_pvf⟩ :=
+    exists_polyValidFrom_of_step (enc := P.enc) (R := (· ⊆ P.litDomain))
+      (A := fun s => s.resolvent ⊆ P.litDomain ∧ s.pivot ∈ P.litDomain ∧
+                     s.pivot.neg ∈ P.litDomain)
+      (fun {known s} h_known hs h_step => by
+        obtain ⟨c, c', hc, hc', h_res⟩ := h_step
+        obtain ⟨p, hp, hp_neg, h_sub, h_sub'⟩ :=
+          exists_pivot_in_domain (h_known c (mem_of_getElem?_eq_some hc))
+            (h_known c' (mem_of_getElem?_eq_some hc')) h_neg h_ne h_res
+        exact ⟨⟨s.left, s.right, s.resolvent, p, _, _⟩, rfl, ⟨hs, hp, hp_neg⟩,
+          c, c', hc, hc', polyResStepWith_of_subset h_sub h_sub'⟩)
+      (P2Init_in_domain h_dom) (fun _ hs => h_steps_dom hs) h_ref.left
+  refine ⟨psteps, h_in, ?_, h_pvf.toPolyRefutation h_map h_ref⟩
+  intro ps hps
+  exact h_steps_deg (s := ps.toStep) (h_map ▸ List.mem_map_of_mem hps)
 
 theorem p2_complete
   {P : Params F} {secClauses : List Clause} {steps : List Step}
@@ -253,30 +226,9 @@ theorem p2_complete
   (h_steps_deg : ∀ {s}, s ∈ steps → s.resolvent.card + 1 ≤ P.degBound)
   (h_ref : Refutation (P2Init P secClauses) steps) :
   ∃ wit : P2Witness F, prob (P2Verify P secClauses wit) = 1 := by
-  obtain ⟨h_vf, pre, s, h_eq, h_empty⟩ := h_ref
-  obtain ⟨psteps, h_map, h_in, h_pvf⟩ :=
-    exists_polyValidFrom_in_domain (enc := P.enc) h_neg h_ne
-      (P2Init_in_domain h_dom) h_steps_dom h_vf
-  have h_psteps_deg : ∀ {ps}, ps ∈ psteps → ps.resolvent.card + 1 ≤ P.degBound := by
-    intro ps hps
-    have h_mem : ps.toStep ∈ steps := by
-      rw [← h_map]
-      exact List.mem_map_of_mem hps
-    exact h_steps_deg h_mem
-  have h_pref : PolyRefutation P.enc (P2Init P secClauses) psteps := by
-    constructor
-    · exact h_pvf
-    · obtain ⟨ppre, tail, h_peq, _, h_tail⟩ := List.map_eq_append_iff.mp (h_map.trans h_eq)
-      rcases tail with _ | ⟨ps, _ | _⟩
-      · simp at h_tail
-      · simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true] at h_tail
-        use ppre, ps
-        constructor
-        · exact h_peq
-        · have h_res_empty : ps.resolvent = ∅ := (congrArg Step.resolvent h_tail).trans h_empty
-          rw [h_res_empty, clausePoly_empty]
-      · simp at h_tail
-  exact p2_complete_of_polyRefutation h_in h_psteps_deg h_pref
+  obtain ⟨_, h_in, h_deg, h_pref⟩ :=
+    exists_polyRefutation_in_domain h_dom h_neg h_ne h_steps_dom h_steps_deg h_ref
+  exact p2_complete_of_polyRefutation h_in h_deg h_pref
 
 private theorem polyValidFrom_of_prob_gt {P : Params F} {p : F → Prop}
   (h_prob : (P.degBound : ℚ) / (Fintype.card F : ℚ) < prob p) :

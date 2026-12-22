@@ -123,25 +123,9 @@ theorem sound_tseitin {impl : Circuit}
   (h_P2 : (I.Φpub ∪ tseitin impl).Unsatisfiable)
   (h_P4 : (tseitin impl).vars ∩ I.Φpub.vars ⊆ I.ioVars) :
   I.spec.Equiv impl := by
-  have h_total : Total I (tseitin impl) := total_tseitin h_wf h_in
-  have h_impl : Implements I (tseitin impl) := sound hI h_P2 h_P4 h_total
-  unfold Implements at h_impl
-  unfold Circuit.Equiv
-  intro ω
-  have hω : (tseitin impl).Sat (impl.run ω) := by
-    rw [sat_tseitin]
-    exact h_wf.run_consistent
-  have hω_out : List.map (impl.run ω) impl.outputs =
-                I.spec.eval (impl.run ω) := by
-    rw [h_out, ← h_impl (ω := impl.run ω)]
-    exact CNF.projSat_of_sat hω
-  have h_spec_in : ∀ {v}, v ∈ I.spec.inputs → impl.run ω v = ω v := by
-    intro v hv
-    rw [← h_in] at hv
-    exact h_wf.run_input hv
-  rw [← hI.spec_wellformed.eval_congr h_spec_in,
-      ← hω_out]
-  rfl
+  obtain ⟨spec, implOutputs⟩ := I
+  subst h_out
+  exact Miter.equiv_of_unsat ⟨hI, h_wf, h_in.symm, h_P4⟩ h_P2
 
 theorem checks_tseitin {spec impl : Circuit}
   (hC : Miter.Compatible spec impl) (h_eq : spec.Equiv impl) :

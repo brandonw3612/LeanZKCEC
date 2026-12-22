@@ -26,6 +26,12 @@ def ZKCECBaselineVerify (P : Params F) (tr : ZKCECBaselineTranscript F) (χ : F)
   P3BaselineVerify P tr.secClauses tr.p3 χ ∧
   P4Verify P tr.secClauses tr.p4 χ
 
+private theorem secClauses_in_domain {P : Params F} {secClauses : List Clause}
+  (h_vars_dom : varLits (CNF.vars secClauses.toFinset) ⊆ P.litDomain) :
+  ∀ {c}, c ∈ secClauses → c ⊆ P.litDomain := by
+  intro c hc
+  exact (cnf_clause_subset_varLits subset_rfl c (List.mem_toFinset.mpr hc)).trans h_vars_dom
+
 theorem exists_zkcecBaselineTranscript_of_polyRefutation
   {P : Params F} {secClauses : List Clause} {psteps : List (PolyStep F)}
   (h_vars_dom : varLits (CNF.vars secClauses.toFinset) ⊆ P.litDomain)
@@ -38,10 +44,7 @@ theorem exists_zkcecBaselineTranscript_of_polyRefutation
   (h_iso : CNF.vars secClauses.toFinset ∩ P.I.Φpub.vars ⊆ P.I.ioVars) :
   ∃ tr : ZKCECBaselineTranscript F,
     tr.secClauses = secClauses ∧ ∀ {χ : F}, ZKCECBaselineVerify P tr χ := by
-  have h_dom : ∀ {c}, c ∈ secClauses → c ⊆ P.litDomain := by
-    intro c hc
-    exact (clause_subset_varLits (CNF.clause_vars_subset (List.mem_toFinset.mpr hc))).trans
-      h_vars_dom
+  have h_dom : ∀ {c}, c ∈ secClauses → c ⊆ P.litDomain := secClauses_in_domain h_vars_dom
   obtain ⟨w2, hw2⟩ := exists_p2Witness_of_polyRefutation h_p2_in h_p2_deg h_ref
   obtain ⟨w3, hw3⟩ := exists_p3BaselineWitness_of_sat P secClauses h_vars_dom h_p3_deg h_sat
   obtain ⟨w4, hw4⟩ := exists_p4Witness_of_isolated P secClauses h_dom h_p4_deg h_iso
@@ -81,25 +84,11 @@ theorem zkcecBaseline_complete
   (h_checks : Blueprint.Checks P.I secClauses.toFinset) :
   ∃ tr : ZKCECBaselineTranscript F,
     tr.secClauses = secClauses ∧ prob (ZKCECBaselineVerify P tr) = 1 := by
-  have h_dom : ∀ {c}, c ∈ secClauses → c ⊆ P.litDomain := by
-    intro c hc
-    exact (clause_subset_varLits (CNF.clause_vars_subset (List.mem_toFinset.mpr hc))).trans
-      h_vars_dom
-  obtain ⟨w2, hw2_prob⟩ := p2_complete h_dom h_neg h_ne h_steps_dom h_steps_deg h_ref
-  obtain ⟨w3, hw3⟩ := exists_p3BaselineWitness_of_sat P secClauses h_vars_dom h_p3_deg h_checks.sat
-  obtain ⟨w4, hw4⟩ := exists_p4Witness_of_isolated P secClauses h_dom h_p4_deg h_checks.isolated
-  refine ⟨⟨secClauses, w2, w3, w4⟩, rfl, ?_⟩
-  have h_eq_pred :
-      ZKCECBaselineVerify P ⟨secClauses, w2, w3, w4⟩ = P2Verify P secClauses w2 := by
-    funext χ
-    apply propext
-    constructor
-    · intro h
-      exact h.right.left
-    · intro h
-      exact ⟨h_dom, h, hw3, hw4⟩
-  rw [h_eq_pred]
-  exact hw2_prob
+  have h_dom : ∀ {c}, c ∈ secClauses → c ⊆ P.litDomain := secClauses_in_domain h_vars_dom
+  obtain ⟨_, h_p2_in, h_p2_deg, h_pref⟩ :=
+    exists_polyRefutation_in_domain h_dom h_neg h_ne h_steps_dom h_steps_deg h_ref
+  exact zkcecBaseline_complete_of_polyRefutation h_vars_dom h_p2_in h_p2_deg h_p3_deg h_p4_deg
+    h_pref h_checks.sat h_checks.isolated
 
 theorem checks_of_zkcecBaseline_prob_gt
   {P : Params F} {tr : ZKCECBaselineTranscript F}

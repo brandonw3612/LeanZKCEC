@@ -3,9 +3,9 @@
 import LeanZKCEC.Logic.Basic
 import LeanZKCEC.Logic.Vars
 import LeanZKCEC.Logic.Resolution
+import LeanZKCEC.Logic.TruthTable
 import LeanZKCEC.Logic.Circuit
 import LeanZKCEC.Logic.Tseitin
-import LeanZKCEC.Logic.TruthTable
 import LeanZKCEC.Logic.Miter
 
 import LeanZKCEC.Blueprint.Projection

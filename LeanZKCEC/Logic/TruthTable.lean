@@ -1,4 +1,4 @@
-import LeanZKCEC.Logic.Circuit
+import LeanZKCEC.Logic.Vars
 
 namespace LeanZKCEC
 
@@ -162,20 +162,6 @@ theorem vars_clauses {g : TTGate} {v : Variable}
   obtain ⟨bs, _, rfl⟩ := hc
   exact vars_rowClause hvc
 
-def ofGate (v : Variable) : Gate → TTGate
-  | .not a => ⟨v, [a], fun bs => match bs with | [x] => !x | _ => false⟩
-  | .and a b => ⟨v, [a, b], fun bs => match bs with | [x, y] => x && y | _ => false⟩
-  | .or a b => ⟨v, [a, b], fun bs => match bs with | [x, y] => x || y | _ => false⟩
-  | .xor a b => ⟨v, [a, b], fun bs => match bs with | [x, y] => x ^^ y | _ => false⟩
-
-theorem eval_ofGate {ω : Assignment} {v : Variable} {g : Gate} :
-  (ofGate v g).eval ω = g.eval ω := by
-  cases g <;> rfl
-
-theorem args_ofGate {v : Variable} {g : Gate} :
-  (ofGate v g).args = g.args := by
-  cases g <;> rfl
-
 end TTGate
 
 def ttTseitinGatesList (gl : List TTGate) : List Clause :=
@@ -305,6 +291,27 @@ theorem TTGatesWellFormed.runTTGates_consistent :
       rw [runTTGates_frame (h_no_arg ha)]
       simp [ha_ne]
     · exact h_rest_cons hg'
+
+theorem TTGatesWellFormed.consistent_unique :
+  ∀ {gl : List TTGate} {V : VarSet} {σ τ : Assignment},
+    TTGatesWellFormed V gl → TTGatesConsistent σ gl → TTGatesConsistent τ gl →
+    (∀ {v}, v ∈ V → σ v = τ v) → ∀ {g}, g ∈ gl → σ g.out = τ g.out
+  | [], _, _, _, _, _, _, _, _, hg => by simp at hg
+  | g :: rest, V, σ, τ, h_wf, hσ, hτ, h_eq, g', hg' => by
+    obtain ⟨h_args, _, h_rest⟩ := h_wf
+    have h_out : σ g.out = τ g.out := by
+      rw [hσ (List.mem_cons_self ..), hτ (List.mem_cons_self ..)]
+      exact TTGate.eval_congr fun ha => h_eq (h_args ha)
+    rw [List.mem_cons] at hg'
+    rcases hg' with rfl | hg'
+    · exact h_out
+    · apply consistent_unique h_rest (fun hg => hσ (List.mem_cons_of_mem g hg))
+        (fun hg => hτ (List.mem_cons_of_mem g hg)) ?_ hg'
+      intro v hv
+      rw [Finset.mem_insert] at hv
+      rcases hv with rfl | hv
+      · exact h_out
+      · exact h_eq hv
 
 theorem TTGatesWellFormed.runTTGates_input {gl : List TTGate} {V : VarSet} {ω : Assignment}
   (h_wf : TTGatesWellFormed V gl) {v : Variable} (hv : v ∈ V) :

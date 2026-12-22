@@ -58,40 +58,6 @@ def P3BaselineVerify (P : Params F) (secClauses : List Clause)
     (wit : P3BaselineWitness F) (χ : F) : Prop :=
   P3BaselineDegOK P secClauses wit ∧ P3BaselineEval P secClauses wit χ
 
-private theorem card_varLits {V : VarSet} :
-  (varLits V).card = 2 * V.card := by
-  unfold varLits
-  rw [Finset.card_biUnion]
-  · have h_each : ∀ v ∈ V,
-                    Finset.card (α := Literal) {⟨v, true⟩, ⟨v, false⟩} = 2 := by simp
-    rw [Finset.sum_congr rfl h_each, Finset.sum_const, smul_eq_mul, mul_comm]
-  · intro v₁ _ v₂ _ hne
-    dsimp only [Function.onFun]
-    rw [Finset.disjoint_left]
-    intro l hl₁ hl₂
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hl₁ hl₂
-    rcases hl₁ with rfl | rfl <;>
-    rcases hl₂ with h | h <;>
-    cases h <;>
-    exact hne rfl
-
-private theorem exists_forall₂_of_forall {α β : Type*} {R : α → β → Prop} :
-  ∀ {xs : List α}, (∀ {x}, x ∈ xs → ∃ y, R x y) → ∃ ys : List β, List.Forall₂ R xs ys
-  | [], _ => ⟨[], List.Forall₂.nil⟩
-  | x :: xs, h => by
-    have h_y : ∃ y, R x y := by
-      apply h
-      simp
-    obtain ⟨y, hy⟩ := h_y
-    have h_ys : ∃ ys : List β, List.Forall₂ R xs ys := by
-      apply exists_forall₂_of_forall
-      intro x' hx'
-      apply h
-      simp [hx']
-    obtain ⟨ys, hys⟩ := h_ys
-    use y :: ys
-    simp [hy, hys]
-
 omit [Fintype F] in
 private theorem consistent_of_isCoprime_neg {enc : Literal → F} {W : LitSet}
   (h_cop : IsCoprime (clausePoly enc W) (clausePoly enc (W.image Literal.neg))) :

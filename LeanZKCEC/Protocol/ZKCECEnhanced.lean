@@ -37,18 +37,13 @@ theorem exists_zkcecEnhancedTranscript_of_polyRefutation
   ∃ tr : ZKCECEnhancedTranscript F,
     tr.secClauses = ttTseitinGatesList gates ∧
     ∀ {χ : F}, ZKCECEnhancedVerify P tr χ := by
-  have h_sec_dom : ∀ {c}, c ∈ ttTseitinGatesList gates → c ⊆ P.litDomain := by
-    intro c hc
-    have hc_fin : c ∈ ttTseitinGates gates := List.mem_toFinset.mpr hc
-    exact (clause_subset_varLits
-      ((CNF.clause_vars_subset hc_fin).trans h_wf.vars_ttTseitinGates_subset)).trans h_dom
   obtain ⟨w2, hw2⟩ :=
     exists_p2Witness_of_polyRefutation h_p2_in h_p2_deg h_ref
   obtain ⟨w3, hw3⟩ :=
     exists_p3EnhancedWitness_of_wf h_wf h_disj h_dom h_deg_dag h_deg_iso h_deg_args
   refine ⟨⟨ttTseitinGatesList gates, w2, w3⟩, rfl, ?_⟩
   intro χ
-  exact ⟨h_sec_dom, hw2, hw3⟩
+  exact ⟨h_wf.ttTseitinGatesList_in_domain h_dom, hw2, hw3⟩
 
 theorem zkcecEnhanced_complete_of_polyRefutation
   {P : Params F} {gates : List TTGate} {psteps : List (PolyStep F)}
@@ -88,24 +83,11 @@ theorem zkcecEnhanced_complete
   ∃ tr : ZKCECEnhancedTranscript F,
     tr.secClauses = ttTseitinGatesList gates ∧
     prob (ZKCECEnhancedVerify P tr) = 1 := by
-  have h_sec_dom : ∀ {c}, c ∈ ttTseitinGatesList gates → c ⊆ P.litDomain := by
-    intro c hc
-    have hc_fin : c ∈ ttTseitinGates gates := List.mem_toFinset.mpr hc
-    exact (clause_subset_varLits
-      ((CNF.clause_vars_subset hc_fin).trans h_wf.vars_ttTseitinGates_subset)).trans h_dom
-  obtain ⟨w2, hw2_prob⟩ :=
-    p2_complete (P := P) (secClauses := ttTseitinGatesList gates)
-      h_sec_dom h_neg h_ne h_steps_dom h_steps_deg h_ref
-  obtain ⟨w3, hw3⟩ :=
-    exists_p3EnhancedWitness_of_wf h_wf h_disj h_dom h_deg_dag h_deg_iso h_deg_args
-  refine ⟨⟨ttTseitinGatesList gates, w2, w3⟩, rfl, ?_⟩
-  have h_eq_pred :
-      ZKCECEnhancedVerify P ⟨ttTseitinGatesList gates, w2, w3⟩ =
-      P2Verify P (ttTseitinGatesList gates) w2 := by
-    funext χ
-    exact propext ⟨fun h => h.2.1, fun h2 => ⟨h_sec_dom, h2, hw3⟩⟩
-  rw [h_eq_pred]
-  exact hw2_prob
+  obtain ⟨_, h_p2_in, h_p2_deg, h_pref⟩ :=
+    exists_polyRefutation_in_domain (h_wf.ttTseitinGatesList_in_domain h_dom)
+      h_neg h_ne h_steps_dom h_steps_deg h_ref
+  exact zkcecEnhanced_complete_of_polyRefutation h_wf h_disj h_dom h_p2_in h_p2_deg
+    h_deg_dag h_deg_iso h_deg_args h_pref
 
 theorem checks_and_total_of_zkcecEnhanced_prob_gt
   {P : Params F} {tr : ZKCECEnhancedTranscript F}

@@ -34,6 +34,23 @@ theorem pub_in_domain_finset {P : Params F} {c : Clause}
 
 end Params
 
+theorem exists_forall₂_of_forall {α β : Type*} {R : α → β → Prop} :
+  ∀ {xs : List α}, (∀ {x}, x ∈ xs → ∃ y, R x y) → ∃ ys : List β, List.Forall₂ R xs ys
+  | [], _ => ⟨[], List.Forall₂.nil⟩
+  | x :: xs, h => by
+    have h_y : ∃ y, R x y := by
+      apply h
+      simp
+    obtain ⟨y, hy⟩ := h_y
+    have h_ys : ∃ ys : List β, List.Forall₂ R xs ys := by
+      apply exists_forall₂_of_forall
+      intro x' hx'
+      apply h
+      simp [hx']
+    obtain ⟨ys, hys⟩ := h_ys
+    use y :: ys
+    simp [hy, hys]
+
 section ProbHelpers
 
 variable {F : Type*} [Fintype F]

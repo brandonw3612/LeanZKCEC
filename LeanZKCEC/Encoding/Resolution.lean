@@ -247,55 +247,67 @@ theorem exists_polyStep_of_stepValid {known : List Clause} {s : Step}
     · exact hc'
     · exact polyResStepWith_of_subset h_sub h_sub'
 
+theorem exists_polyValidFrom_of_step {R : Clause → Prop} {A : PolyStep F → Prop}
+  (h_lift : ∀ {known : List Clause} {s : Step},
+    (∀ c ∈ known, R c) → R s.resolvent → StepValid known s →
+    ∃ ps : PolyStep F, ps.toStep = s ∧ A ps ∧ PolyStepValid enc known ps) :
+  ∀ {steps : List Step} {known : List Clause},
+    (∀ c ∈ known, R c) →
+    (∀ s ∈ steps, R s.resolvent) →
+    ValidFrom known steps →
+    ∃ psteps : List (PolyStep F),
+      psteps.map PolyStep.toStep = steps ∧
+      (∀ ps ∈ psteps, A ps) ∧
+      PolyValidFrom enc known psteps
+  | [], _, _, _, _ => ⟨[], rfl, by simp, trivial⟩
+  | s :: ss, known, h_known, h_steps, h_vf => by
+    obtain ⟨h_step, h_rest⟩ := h_vf
+    rw [List.forall_mem_cons] at h_steps
+    obtain ⟨hs, hss⟩ := h_steps
+    obtain ⟨ps, rfl, h_ps, h_ps_valid⟩ := h_lift h_known hs h_step
+    have h_known' : ∀ c ∈ known ++ [ps.toStep.resolvent], R c := by
+      intro c hc
+      rw [List.mem_append, List.mem_singleton] at hc
+      rcases hc with hc | rfl
+      · exact h_known c hc
+      · exact hs
+    obtain ⟨pss, h_map, h_pss, h_pss_valid⟩ :=
+      exists_polyValidFrom_of_step h_lift h_known' hss h_rest
+    refine ⟨ps :: pss, ?_, ?_, h_ps_valid, h_pss_valid⟩
+    · rw [List.map_cons, h_map]
+    · rw [List.forall_mem_cons]
+      exact ⟨h_ps, h_pss⟩
+
 theorem exists_polyValidFrom_of_validFrom {steps : List Step} :
   ∀ {known : List Clause},
     ValidFrom known steps →
     ∃ psteps : List (PolyStep F),
       psteps.map PolyStep.toStep = steps ∧ PolyValidFrom enc known psteps := by
-  induction steps with
-  | nil =>
-    intro known h_vf
-    use []
-    constructor <;> trivial
-  | cons s ss ih =>
-    intro known h_vf
-    unfold ValidFrom at h_vf
-    obtain ⟨h_step, h_rest⟩ := h_vf
-    obtain ⟨ps, h_ps, h_ps_valid⟩ := exists_polyStep_of_stepValid (F := F) h_step
-    have h_res : ps.resolvent = s.resolvent := by
-      rw [← h_ps]
-      simp [PolyStep.toStep]
-    rw [← h_res] at h_rest
-    obtain ⟨pss, h_pss_map, h_pss_valid⟩ := ih h_rest
-    use ps :: pss
-    constructor
-    · simp [h_ps, h_pss_map]
-    · constructor
-      · exact h_ps_valid
-      · exact h_pss_valid
+  intro known h_vf
+  obtain ⟨psteps, h_map, _, h_pvf⟩ :=
+    exists_polyValidFrom_of_step (enc := enc) (F := F)
+      (R := fun _ => True) (A := fun _ => True)
+      (fun _ _ h => by simpa using exists_polyStep_of_stepValid h)
+      (by simp) (by simp) h_vf
+  exact ⟨psteps, h_map, h_pvf⟩
+
+theorem PolyValidFrom.toPolyRefutation {init : List Clause} {steps : List Step}
+  {psteps : List (PolyStep F)}
+  (h_pvf : PolyValidFrom enc init psteps)
+  (h_map : psteps.map PolyStep.toStep = steps)
+  (h_ref : Refutation init steps) :
+  PolyRefutation enc init psteps := by
+  obtain ⟨_, pre, s, h_eq, h_empty⟩ := h_ref
+  obtain ⟨ppre, tail, h_peq, _, h_tail⟩ := List.map_eq_append_iff.mp (h_map.trans h_eq)
+  obtain ⟨ps, rfl, rfl⟩ := List.map_eq_singleton_iff.mp h_tail
+  exact ⟨h_pvf, ppre, ps, h_peq, clausePoly_eq_one_iff.mpr h_empty⟩
 
 theorem exists_polyRefutation_of_refutation {init : List Clause} {steps : List Step}
   (h_ref : Refutation init steps) :
   ∃ psteps : List (PolyStep F),
     psteps.map PolyStep.toStep = steps ∧ PolyRefutation enc init psteps := by
-  obtain ⟨h_vf, pre, s, h_eq, h_empty⟩ := h_ref
-  obtain ⟨psteps, h_map, h_pvf⟩ := exists_polyValidFrom_of_validFrom (enc := enc) h_vf
-  use psteps
-  constructor
-  · exact h_map
-  constructor
-  · exact h_pvf
-  · obtain ⟨ppre, tail, h_peq, _, h_tail⟩ := List.map_eq_append_iff.mp (h_map.trans h_eq)
-    rcases tail with _ | ⟨ps, _ | _⟩
-    · simp at h_tail
-    · simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true] at h_tail
-      use ppre, ps
-      constructor
-      · exact h_peq
-      · have h_ca := congrArg Step.resolvent h_tail
-        have h_res_empty : ps.resolvent = ∅ := h_ca.trans h_empty
-        rw [h_res_empty, clausePoly_empty]
-    · simp at h_tail
+  obtain ⟨psteps, h_map, h_pvf⟩ := exists_polyValidFrom_of_validFrom (enc := enc) h_ref.left
+  exact ⟨psteps, h_map, h_pvf.toPolyRefutation h_map h_ref⟩
 
 end PolyResolution
 

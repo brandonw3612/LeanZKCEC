@@ -1,4 +1,4 @@
-import LeanZKCEC.Logic.Vars
+import LeanZKCEC.Logic.TruthTable
 
 namespace LeanZKCEC
 
@@ -32,6 +32,29 @@ theorem eval_congr {σ τ : Assignment} {g : Gate}
 
 end Gate
 
+namespace TTGate
+
+def ofGate (v : Variable) : Gate → TTGate
+  | .not a => ⟨v, [a], fun bs => match bs with | [x] => !x | _ => false⟩
+  | .and a b => ⟨v, [a, b], fun bs => match bs with | [x, y] => x && y | _ => false⟩
+  | .or a b => ⟨v, [a, b], fun bs => match bs with | [x, y] => x || y | _ => false⟩
+  | .xor a b => ⟨v, [a, b], fun bs => match bs with | [x, y] => x ^^ y | _ => false⟩
+
+@[simp]
+theorem out_ofGate {v : Variable} {g : Gate} :
+  (ofGate v g).out = v := by
+  cases g <;> rfl
+
+theorem eval_ofGate {ω : Assignment} {v : Variable} {g : Gate} :
+  (ofGate v g).eval ω = g.eval ω := by
+  cases g <;> rfl
+
+theorem args_ofGate {v : Variable} {g : Gate} :
+  (ofGate v g).args = g.args := by
+  cases g <;> rfl
+
+end TTGate
+
 def runGates : GateList → Assignment → Assignment
   | [], ω => ω
   | (v, g) :: rest, ω => runGates rest (Function.update ω v (g.eval ω))
@@ -51,134 +74,84 @@ theorem GatesConsistent.cons {ω : Assignment} {gl : GateList}
   unfold GatesConsistent
   simp [List.mem_cons, or_imp, forall_and]
 
+/-! A netlist is a list of truth-table gates, so its metatheory is inherited from `TTGate`. -/
+
+def ttGates (gl : GateList) : List TTGate :=
+  gl.map fun p => TTGate.ofGate p.1 p.2
+
+theorem ofGate_mem_ttGates {gl : GateList} {v : Variable} {g : Gate}
+  (h : ⟨v, g⟩ ∈ gl) :
+  TTGate.ofGate v g ∈ ttGates gl :=
+  List.mem_map_of_mem (f := fun p => TTGate.ofGate p.1 p.2) h
+
+theorem mem_ttGates {gl : GateList} {g : TTGate} :
+  g ∈ ttGates gl ↔ ∃ v' g', ⟨v', g'⟩ ∈ gl ∧ TTGate.ofGate v' g' = g := by
+  simp [ttGates]
+
+theorem runTTGates_ttGates :
+  ∀ {gl : GateList} {ω : Assignment}, runTTGates (ttGates gl) ω = runGates gl ω
+  | [], _ => rfl
+  | (v, g) :: rest, ω => by
+    simpa [ttGates, runTTGates, runGates, TTGate.eval_ofGate] using
+      runTTGates_ttGates (gl := rest)
+
+theorem ttGatesWellFormed_ttGates :
+  ∀ {gl : GateList} {V : VarSet}, TTGatesWellFormed V (ttGates gl) ↔ GatesWellFormed V gl
+  | [], _ => Iff.rfl
+  | (v, g) :: rest, V => by
+    simpa [ttGates, TTGatesWellFormed, GatesWellFormed, TTGate.args_ofGate] using
+      fun _ _ => ttGatesWellFormed_ttGates (gl := rest)
+
+theorem ttGatesConsistent_ttGates {ω : Assignment} {gl : GateList} :
+  TTGatesConsistent ω (ttGates gl) ↔ GatesConsistent ω gl := by
+  constructor
+  · intro h v g hvg
+    simpa [TTGate.eval_ofGate] using h (ofGate_mem_ttGates hvg)
+  · intro h g hg
+    obtain ⟨v', g', hvg', rfl⟩ := mem_ttGates.mp hg
+    simpa [TTGate.eval_ofGate] using h hvg'
+
 theorem runGates_frame {v : Variable} :
   ∀ {gl : GateList} {ω : Assignment},
     (∀ {v' g'}, ⟨v', g'⟩ ∈ gl → v' ≠ v) → runGates gl ω v = ω v := by
-  intro gl
-  induction gl with intro ω hvg
-  | nil => rfl
-  | cons p rest ih =>
-    obtain ⟨v', g'⟩ := p
-    simp_all [runGates]
-    by_cases hv' : v' = v
-    · have hvg := hvg (Or.inl ⟨hv'.symm, rfl⟩)
-      contradiction
-    · have hvg : ∀ {v' g'}, ⟨v', g'⟩ ∈ rest → v' ≠ v := by
-        intro v'' g'' hvg''
-        apply hvg (Or.inr hvg'')
-      simp [Function.update, ih hvg]
-      intro hv''
-      simp [hv''] at hv'
+  intro gl ω h
+  rw [← runTTGates_ttGates]
+  apply runTTGates_frame
+  intro g hg
+  obtain ⟨v', g', hvg', rfl⟩ := mem_ttGates.mp hg
+  simpa using h hvg'
 
 theorem GatesWellFormed.arg_mem : ∀ {gl : GateList} {V : VarSet},
   GatesWellFormed V gl →
     ∀ {v g}, (v, g) ∈ gl →
       ∀ {a}, a ∈ g.args → a ∈ V ∨
                           ∃ v' g', (v', g') ∈ gl ∧ v' = a := by
-  intro gl
-  induction gl with intro V h_wf v' g' hvg' a ha
-  | nil =>
-    simp at hvg'
-  | cons p rest ih =>
-    obtain ⟨v, g⟩ := p
-    unfold GatesWellFormed at h_wf
-    obtain ⟨h_args, hv, h_rest⟩ := h_wf
-    rw [List.mem_cons] at hvg'
-    rcases hvg' with ⟨rfl, rfl⟩ | hvg'
-    · exact Or.inl (h_args ha)
-    · rcases ih h_rest hvg' ha with h | ⟨v'', g'', hvg'', hv''⟩
-      · rw [Finset.mem_insert] at h
-        rcases h with h_eq | h_in
-        · exact Or.inr ⟨v, g, List.mem_cons.mpr (Or.inl rfl), h_eq.symm⟩
-        · exact Or.inl h_in
-      · exact Or.inr ⟨v'', g'', List.mem_cons.mpr (Or.inr hvg''), hv''⟩
+  intro gl V h_wf v g hvg a ha
+  rw [← TTGate.args_ofGate (v := v)] at ha
+  have h := (ttGatesWellFormed_ttGates.mpr h_wf).arg_mem (ofGate_mem_ttGates hvg) ha
+  simpa [ttGateOutputs, ttGates] using h
 
 theorem GatesWellFormed.out_not_mem :
   ∀ {gl : GateList} {V : VarSet},
     GatesWellFormed V gl → ∀ {v g}, ⟨v, g⟩ ∈ gl → v ∉ V := by
-  intro gl
-  induction gl with intro V h_wf v g hvg
-  | nil => simp at hvg
-  | cons q rest ih =>
-    unfold GatesWellFormed at h_wf
-    obtain ⟨h_args, hv, h_rest⟩ := h_wf
-    rw [List.mem_cons] at hvg
-    rcases hvg with rfl | hp
-    · exact hv
-    · intro hp'
-      apply ih h_rest hp
-      exact Finset.mem_insert_of_mem hp'
+  intro gl V h_wf v g hvg
+  simpa using (ttGatesWellFormed_ttGates.mpr h_wf).out_not_mem (ofGate_mem_ttGates hvg)
 
 theorem GatesWellFormed.runGates_consistent :
   ∀ {gl : GateList} {V : VarSet} {ω : Assignment},
     GatesWellFormed V gl → GatesConsistent (runGates gl ω) gl := by
-    intro gl
-    induction gl with intro V ω h_wf
-    | nil =>
-      intro v g hvg
-      simp at hvg
-    | cons p rest ih =>
-      obtain ⟨v, g⟩ := p
-      unfold GatesWellFormed at h_wf
-      obtain ⟨h_args, hv, h_rest⟩ := h_wf
-      unfold GatesConsistent
-      intro v' g' hvg'
-      simp [runGates]
-      rw [List.mem_cons] at hvg'
-      rcases hvg' with ⟨rfl, rfl⟩ | hvg'
-      · have hl : runGates rest (Function.update ω v (g.eval ω)) v
-                = g.eval ω := by
-          rw [runGates_frame]
-          · simp
-          · intro v'' g'' hvg'' hv''
-            apply h_rest.out_not_mem hvg''
-            simp [hv'']
-        have hr : g.eval (runGates rest (Function.update ω v (g.eval ω)))
-                = g.eval ω := by
-          apply Gate.eval_congr
-          intro v' hv'
-          rw [runGates_frame]
-          · rw [Function.update_apply, ite_eq_right]
-            intro h_eq
-            subst v'
-            exact hv (h_args hv')
-          · intro v'' g'' hvg'' hv''
-            apply h_rest.out_not_mem hvg''
-            rw [hv'']
-            exact Finset.mem_insert_of_mem (h_args hv')
-        rw [hl, hr]
-      · exact ih h_rest hvg'
+  intro gl V ω h_wf
+  rw [← ttGatesConsistent_ttGates, ← runTTGates_ttGates]
+  exact (ttGatesWellFormed_ttGates.mpr h_wf).runTTGates_consistent
 
 theorem GatesWellFormed.consistent_unique :
   ∀ {gl : GateList} {V : VarSet} {σ τ : Assignment},
     GatesWellFormed V gl → GatesConsistent σ gl → GatesConsistent τ gl →
     (∀ {v}, v ∈ V → σ v = τ v) → ∀ {v g}, ⟨v, g⟩ ∈ gl → σ v = τ v := by
-    intro gl
-    induction gl with intro V σ τ h_wf hσ hτ h_eq
-    | nil => simp_all
-    | cons p rest ih =>
-      obtain ⟨v, g⟩ := p
-      unfold GatesWellFormed at h_wf
-      obtain ⟨h_args, hv, h_rest⟩ := h_wf
-      have h_eq' : σ v = τ v := by
-        have hσ := hσ (List.mem_cons.mpr (Or.inl rfl))
-        have hτ := hτ (List.mem_cons.mpr (Or.inl rfl))
-        rw [hσ, hτ]
-        apply Gate.eval_congr
-        intro v hv
-        exact h_eq (h_args hv)
-      have hσ : GatesConsistent σ rest := (GatesConsistent.cons.mp hσ).right
-      have hτ : GatesConsistent τ rest := (GatesConsistent.cons.mp hτ).right
-      intro v' g' hvg'
-      rw [List.mem_cons] at hvg'
-      rcases hvg' with ⟨rfl, rfl⟩ | hvg'
-      · exact h_eq'
-      · apply ih h_rest hσ hτ ?_ hvg'
-        intro v hv
-        rw [Finset.mem_insert] at hv
-        rcases hv with rfl | hv
-        · exact h_eq'
-        · exact h_eq hv
+  intro gl V σ τ h_wf hσ hτ h_eq v g hvg
+  simpa using (ttGatesWellFormed_ttGates.mpr h_wf).consistent_unique
+    (ttGatesConsistent_ttGates.mpr hσ) (ttGatesConsistent_ttGates.mpr hτ) h_eq
+    (ofGate_mem_ttGates hvg)
 
 structure Circuit where
   inputs : VarList

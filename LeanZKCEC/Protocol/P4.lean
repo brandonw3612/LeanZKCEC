@@ -33,21 +33,8 @@ theorem Params.forbidLits_in_domain (P : Params F) :
   P.forbid_in_domain
 
 theorem Params.forbidLits_card (P : Params F) :
-  P.forbidLits.card = 2 * P.forbidVars.card := by
-  unfold Params.forbidLits varLits
-  rw [Finset.card_biUnion]
-  · have h_each : ∀ v ∈ P.forbidVars,
-                    Finset.card (α := Literal) {⟨v, true⟩, ⟨v, false⟩} = 2 := by simp
-    rw [Finset.sum_congr rfl h_each, Finset.sum_const, smul_eq_mul, mul_comm]
-  · intro v₁ hv₁ v₂ hv₂ hne
-    dsimp only [Function.onFun]
-    rw [Finset.disjoint_left]
-    intro l hl₁ hl₂
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hl₁ hl₂
-    rcases hl₁ with rfl | rfl <;>
-    rcases hl₂ with h | h <;>
-    cases h <;>
-    exact hne rfl
+  P.forbidLits.card = 2 * P.forbidVars.card :=
+  card_varLits
 
 structure P4ClauseWitness (F : Type*) [Semiring F] where
   u : Polynomial F
@@ -72,37 +59,17 @@ def P4Eval (P : Params F) (secClauses : List Clause) (wit : P4Witness F) (χ : F
 def P4Verify (P : Params F) (secClauses : List Clause) (wit : P4Witness F) (χ : F) : Prop :=
   P4DegOK P secClauses wit ∧ P4Eval P secClauses wit χ
 
-private theorem exists_forall₂_of_forall {α β : Type*} {R : α → β → Prop} :
-  ∀ {xs : List α}, (∀ {x}, x ∈ xs → ∃ y, R x y) → ∃ ys : List β, List.Forall₂ R xs ys
-  | [], _ => ⟨[], List.Forall₂.nil⟩
-  | x :: xs, h => by
-    have h_y : ∃ y, R x y := by
-      apply h
-      simp
-    obtain ⟨y, hy⟩ := h_y
-    have h_ys : ∃ ys : List β, List.Forall₂ R xs ys := by
-      apply exists_forall₂_of_forall
-      intro x' hx'
-      apply h
-      simp [hx']
-    obtain ⟨ys, hys⟩ := h_ys
-    use y :: ys
-    simp [hy, hys]
-
 theorem exists_p4Witness_of_isolated
   (P : Params F) (secClauses : List Clause)
   (h_dom : ∀ {c}, c ∈ secClauses → c ⊆ P.litDomain)
   (h_deg : ∀ {c}, c ∈ secClauses → c.card + P.forbidLits.card ≤ P.degBound)
   (h_iso : CNF.vars secClauses.toFinset ∩ P.I.Φpub.vars ⊆ P.I.ioVars) :
   ∃ wit : P4Witness F, ∀ {χ : F}, P4Verify P secClauses wit χ := by
-  have h_sec_dom : ∀ {c}, c ∈ secClauses.toFinset → c ⊆ P.litDomain := by
-    intro c hc
-    exact h_dom (List.mem_toFinset.mp hc)
   have h_cop : PolyIsolatedCoprime P.enc secClauses.toFinset P.forbidVars := by
     apply polyIsolatedCoprime_of_isolated
     · exact P.enc_injOn
     · intro c hc
-      exact h_sec_dom hc
+      exact h_dom (List.mem_toFinset.mp hc)
     · exact P.forbidLits_in_domain
     · exact h_iso
   have h_each : ∀ {c}, c ∈ secClauses →

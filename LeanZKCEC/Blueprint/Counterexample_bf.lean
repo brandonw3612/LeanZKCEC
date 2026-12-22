@@ -1,4 +1,4 @@
-import LeanZKCEC.Blueprint.Soundness
+import LeanZKCEC.Blueprint.Counterexample
 
 namespace LeanZKCEC
 
@@ -74,25 +74,7 @@ def printModels (name : String) (Φ : CNF) : IO Unit := do
   for ω in ms do
     IO.println s!"  {asgStr (varList Φ.vars) ω}"
 
--- x2 = x0 ∧ x1
-def spec : Circuit := {
-  inputs := [0, 1],
-  outputs := [2],
-  gates := [(2, .and 0 1)]
-}
-
--- x3 = x1 ∧ x1 = x1
-def impl : Circuit := {
-  inputs := [0, 1],
-  outputs := [3],
-  gates := [(3, .and 1 1)]
-}
-
-def I : Miter.Interface := Miter.Interface.ofCircuits spec impl
-
 #eval I
-
-def Φsec : CNF := tseitin impl ∪ {{⟨0, true⟩}}
 
 #eval do
   printCNF "(tseitin spec)" (tseitin spec)
@@ -132,20 +114,6 @@ def table : List (Bool × Bool × List Bool × List Bool × Bool) :=
 
 -- If we're being honest...
 #guard bruteSat (I.Φpub ∪ tseitin impl) [0, 1, 2, 3, 4] = true
-
-theorem Φsec_not_total : ¬Total I Φsec := by
-  unfold Total
-  simp
-  let ω := assign [0, 1] [false, true]
-  use ω
-  simp_all [Φsec, ω, tseitin, tseitinGates, CNF.ProjSat, impl, Literal.eval,
-            CNF.Sat, Clause.Sat, Tseitin.gateClauses, I, spec, Set.EqOn,
-            assign]
-
-theorem Φimpl_total : Total I (tseitin impl) := by
-  apply Blueprint.total_tseitin
-  · simp [Circuit.WellFormed, impl, GatesWellFormed, Gate.args, Circuit.IsWire]
-  · simp [impl, I, spec]
 
 end Counterexample
 

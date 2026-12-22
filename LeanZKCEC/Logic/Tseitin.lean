@@ -64,17 +64,8 @@ theorem sat_tseitinGates {ω : Assignment} :
     exact GatesConsistent.cons.symm
 
 theorem sat_tseitin {ω : Assignment} {C : Circuit} :
-  (tseitin C).Sat ω ↔ C.Consistent ω := by
-  unfold tseitin Circuit.Consistent
-  induction C.gates with
-  | nil =>
-    simp [tseitinGates, GatesConsistent]
-  | cons p rest ih =>
-    obtain ⟨v, g⟩ := p
-    unfold tseitinGates
-    rw [CNF.sat_union, ih, Tseitin.sat_gateClauses]
-    unfold GatesConsistent
-    simp [List.mem_cons, or_imp, forall_and]
+  (tseitin C).Sat ω ↔ C.Consistent ω :=
+  sat_tseitinGates
 
 theorem tseitin_satisfiable {C : Circuit}
   (hC : C.WellFormed) :
