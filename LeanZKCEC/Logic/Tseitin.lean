@@ -47,6 +47,10 @@ theorem vars_gateClauses {v v' : Variable} {g : Gate}
     tauto
   )
 
+theorem out_mem_vars_gateClauses {v : Variable} {g : Gate} :
+  v ∈ (gateClauses v g).vars := by
+  cases g <;> simp [gateClauses]
+
 end Tseitin
 
 def tseitinGates : GateList → CNF
@@ -66,6 +70,11 @@ theorem sat_tseitinGates {ω : Assignment} :
 theorem sat_tseitin {ω : Assignment} {C : Circuit} :
   (tseitin C).Sat ω ↔ C.Consistent ω :=
   sat_tseitinGates
+
+theorem sat_ttTseitinGates_ttGates {ω : Assignment} {C : Circuit} :
+  (ttTseitinGates (ttGates C.gates)).Sat ω ↔ C.Consistent ω := by
+  rw [sat_ttTseitinGates, ttGatesConsistent_ttGates]
+  rfl
 
 theorem tseitin_satisfiable {C : Circuit}
   (hC : C.WellFormed) :
@@ -137,6 +146,17 @@ theorem mem_vars_tseitinGates {v : Variable}:
     · exact ⟨v', g', List.mem_cons.mpr (Or.inl rfl), Tseitin.vars_gateClauses h⟩
     · obtain ⟨v'', g'', hvg'', hv''⟩ := ih h
       exact ⟨v'', g'', List.mem_cons.mpr (Or.inr hvg''), hv''⟩
+
+theorem out_mem_vars_tseitinGates {v : Variable} {g : Gate} :
+  ∀ {gl : GateList}, ⟨v, g⟩ ∈ gl → v ∈ (tseitinGates gl).vars
+  | [], h => by simp at h
+  | (v', g') :: rest, h => by
+    rw [tseitinGates, CNF.vars_union, Finset.mem_union]
+    rw [List.mem_cons] at h
+    rcases h with h | h
+    · cases h
+      exact Or.inl Tseitin.out_mem_vars_gateClauses
+    · exact Or.inr (out_mem_vars_tseitinGates h)
 
 theorem vars_tseitin_subset_wires {C : Circuit} (hC : C.WellFormed) :
   (tseitin C).vars ⊆ C.wires := by

@@ -127,6 +127,21 @@ theorem sound_tseitin {impl : Circuit}
   subst h_out
   exact Miter.equiv_of_unsat ⟨hI, h_wf, h_in.symm, h_P4⟩ h_P2
 
+theorem equiv_of_implements {impl : Circuit}
+  (hI : I.WellFormed) (h_wf : impl.WellFormed)
+  (h_in : impl.inputs = I.spec.inputs) (h_out : impl.outputs = I.implOutputs)
+  (h_run : ∀ {ω}, Φsec.Sat (impl.run ω)) (h_impl : Implements I Φsec) :
+  I.spec.Equiv impl := by
+  intro ω
+  have h := h_impl.mp (CNF.projSat_of_sat (h_run (ω := ω)))
+  rw [← h_out] at h
+  have h_eq : I.spec.eval (impl.run ω) = I.spec.eval ω := by
+    apply hI.spec_wellformed.eval_congr
+    intro v hv
+    rw [← h_in] at hv
+    exact h_wf.run_input hv
+  exact h_eq.symm.trans h.symm
+
 theorem checks_tseitin {spec impl : Circuit}
   (hC : Miter.Compatible spec impl) (h_eq : spec.Equiv impl) :
   Checks (Miter.Interface.ofCircuits spec impl) (tseitin impl) where

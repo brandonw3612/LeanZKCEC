@@ -111,6 +111,10 @@ theorem ttGatesConsistent_ttGates {ω : Assignment} {gl : GateList} :
     obtain ⟨v', g', hvg', rfl⟩ := mem_ttGates.mp hg
     simpa [TTGate.eval_ofGate] using h hvg'
 
+theorem ttGateOutputs_ttGates {gl : GateList} :
+  ttGateOutputs (ttGates gl) = (gl.map Prod.fst).toFinset := by
+  simp [ttGateOutputs, ttGates, Function.comp_def]
+
 theorem runGates_frame {v : Variable} :
   ∀ {gl : GateList} {ω : Assignment},
     (∀ {v' g'}, ⟨v', g'⟩ ∈ gl → v' ≠ v) → runGates gl ω v = ω v := by
@@ -136,6 +140,17 @@ theorem GatesWellFormed.out_not_mem :
     GatesWellFormed V gl → ∀ {v g}, ⟨v, g⟩ ∈ gl → v ∉ V := by
   intro gl V h_wf v g hvg
   simpa using (ttGatesWellFormed_ttGates.mpr h_wf).out_not_mem (ofGate_mem_ttGates hvg)
+
+theorem GatesWellFormed.out_not_mem_args :
+  ∀ {gl : GateList} {V : VarSet},
+    GatesWellFormed V gl → ∀ {v g}, ⟨v, g⟩ ∈ gl → v ∉ g.args
+  | [], _, _, _, _, hvg => by simp at hvg
+  | (_, _) :: rest, V, ⟨h_args, h_out, h_rest⟩, v, g, hvg => by
+    rw [List.mem_cons] at hvg
+    rcases hvg with h_eq | hvg
+    · cases h_eq
+      exact fun h => h_out (h_args h)
+    · exact out_not_mem_args h_rest hvg
 
 theorem GatesWellFormed.runGates_consistent :
   ∀ {gl : GateList} {V : VarSet} {ω : Assignment},
@@ -200,6 +215,25 @@ theorem Equiv.symm {C C' : Circuit} : C.Equiv C' → C'.Equiv C := by
 theorem Equiv.trans {C C' C'' : Circuit} :
   C.Equiv C' → C'.Equiv C'' → C.Equiv C'' := by
   simp_all [Equiv]
+
+theorem WellFormed.args_length_le {C : Circuit} {v : Variable} {g : Gate}
+  (hC : C.WellFormed) (hvg : ⟨v, g⟩ ∈ C.gates) :
+  g.args.length ≤ C.wires.card := by
+  have h_arg : ∀ {a}, a ∈ g.args → 2 ≤ C.wires.card := by
+    intro a ha
+    have h_ne : a ≠ v := by
+      rintro rfl
+      exact hC.left.out_not_mem_args hvg ha
+    rw [← Finset.card_pair h_ne]
+    apply Finset.card_le_card
+    simp only [Finset.insert_subset_iff, Finset.singleton_subset_iff, mem_wires]
+    refine ⟨?_, Or.inr ⟨v, g, hvg, rfl⟩⟩
+    simpa [IsWire] using hC.left.arg_mem hvg ha
+  cases g with
+  | not a => exact (Nat.le_succ 1).trans (h_arg (List.mem_singleton_self a))
+  | and a b => exact h_arg (a := a) (by simp [Gate.args])
+  | or a b => exact h_arg (a := a) (by simp [Gate.args])
+  | xor a b => exact h_arg (a := a) (by simp [Gate.args])
 
 theorem WellFormed.run_input {C : Circuit} {v : Variable} {ω : Assignment}
   (hC : C.WellFormed) (hv : v ∈ C.inputs) :

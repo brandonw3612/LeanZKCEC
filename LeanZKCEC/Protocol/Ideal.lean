@@ -1,3 +1,4 @@
+import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Polynomial.FieldDivision
 
 import LeanZKCEC.Logic.Miter
@@ -31,6 +32,27 @@ theorem pub_in_domain_finset {P : Params F} {c : Clause}
   c ⊆ P.litDomain := by
   rw [← P.pubClauses_eq, List.mem_toFinset] at hc
   exact P.pub_in_domain c hc
+
+/-- A concrete instance over `ZMod p`. For completeness, `V` must also cover the wires of the
+implementation and the variables of the refutation. -/
+noncomputable def ofVars (I : Miter.Interface) (V : VarSet) (d p : ℕ) [Fact p.Prime]
+  (h_pub : I.Φpub.vars ⊆ V) (hp : ∀ v ∈ V, 2 * v + 1 < p) : Params (ZMod p) where
+  I := I
+  pubClauses := I.Φpub.toList
+  pubClauses_eq := by simp
+  enc := natCastEnc (ZMod p)
+  litDomain := varLits V
+  enc_injOn := by
+    apply natCastEnc_injOn
+    right
+    intro l hl
+    rw [ZMod.ringChar_zmod_n]
+    have h_lt : (2 * l.var + 1 : ℕ) < p := hp l.var (mem_varLits.mp hl)
+    unfold litToNat
+    split <;> omega
+  pub_in_domain := fun c hc => cnf_clause_subset_varLits h_pub c (Finset.mem_toList.mp hc)
+  forbid_in_domain := varLits_mono (Finset.sdiff_subset.trans h_pub)
+  degBound := d
 
 end Params
 
